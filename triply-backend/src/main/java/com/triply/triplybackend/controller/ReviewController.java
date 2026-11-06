@@ -1,10 +1,10 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.Review;
-import com.triply.triplybackend.payload.requests.ReviewRequest;
+import com.triply.triplybackend.entity.Review;
+import com.triply.triplybackend.dto.requests.ReviewRequest;
 import com.triply.triplybackend.service.ReviewService;
 import com.triply.triplybackend.service.UserService;
-import com.triply.triplybackend.model.User;
+import com.triply.triplybackend.entity.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;

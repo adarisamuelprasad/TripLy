@@ -1,12 +1,15 @@
 package com.triply.triplybackend.service;
 
-import com.triply.triplybackend.model.Ride;
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.payload.requests.RideRequest;
+import com.triply.triplybackend.entity.Ride;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.dto.requests.RideRequest;
 import com.triply.triplybackend.repository.RideRepository;
 import com.triply.triplybackend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 
 import java.util.List;
 
@@ -22,23 +25,55 @@ public class RideService {
     @Autowired
     private com.triply.triplybackend.repository.VehicleRepository vehicleRepository;
 
-    public Ride postRide(Long driverId, RideRequest request) {
+    @Autowired
+    private GoogleMapsService googleMapsService;
 
-        User driver = userRepository.findById(driverId)
-                .orElseThrow(() -> new RuntimeException("Driver not found"));
+    @CacheEvict(value = "rides", allEntries = true)
+    public Ride postRide(String email, RideRequest request) {
+
+        User driver = userRepository.findByEmail(email)
+                .orElseThrow(() -> new com.triply.triplybackend.exception.ResourceNotFoundException("User", "email", email));
 
         Ride ride = new Ride();
         ride.setSource(request.getSource());
         ride.setDestination(request.getDestination());
         ride.setDepartureTime(request.getDepartureTime());
         ride.setAvailableSeats(request.getAvailableSeats());
-        ride.setSourceLat(request.getSourceLat());
-        ride.setSourceLng(request.getSourceLng());
-        ride.setDestLat(request.getDestLat());
-        ride.setDestLng(request.getDestLng());
+
+        Double sLat = request.getSourceLat();
+        Double sLng = request.getSourceLng();
+        Double dLat = request.getDestLat();
+        Double dLng = request.getDestLng();
+
+        if ((sLat == null || sLng == null) && request.getSource() != null) {
+            double[] coords = googleMapsService.getCoordinates(request.getSource());
+            if (coords != null) {
+                sLat = coords[0];
+                sLng = coords[1];
+            }
+        }
+
+        if ((dLat == null || dLng == null) && request.getDestination() != null) {
+            double[] coords = googleMapsService.getCoordinates(request.getDestination());
+            if (coords != null) {
+                dLat = coords[0];
+                dLng = coords[1];
+            }
+        }
+
+        ride.setSourceLat(sLat);
+        ride.setSourceLng(sLng);
+        ride.setDestLat(dLat);
+        ride.setDestLng(dLng);
+
+        double distance = 0.0;
+        if (sLat != null && sLng != null && dLat != null && dLng != null) {
+            distance = googleMapsService.calculateDistance(sLat, sLng, dLat, dLng);
+            ride.setDistanceKm(distance);
+        }
 
         if (request.getVehicleId() != null) {
-            com.triply.triplybackend.model.Vehicle v = vehicleRepository.findById(request.getVehicleId()).orElse(null);
+            com.triply.triplybackend.entity.Vehicle v = vehicleRepository.findById(request.getVehicleId()).orElse(null);
             if (v != null) {
                 ride.setVehicleModel(v.getModel());
                 ride.setVehiclePlate(v.getPlateNumber());
@@ -60,12 +95,9 @@ public class RideService {
         }
 
         double fare = request.getFarePerSeat();
-        if (fare <= 0 && request.getSourceLat() != null && request.getSourceLng() != null
-                && request.getDestLat() != null && request.getDestLng() != null) {
-            double distanceKm = haversine(request.getSourceLat(), request.getSourceLng(), request.getDestLat(),
-                    request.getDestLng());
+        if (fare <= 0 && distance > 0.0) {
             double basePerKm = 5.0; // simple base rate per km
-            fare = Math.max(1.0, Math.round(distanceKm * basePerKm));
+            fare = Math.max(1.0, Math.round(distance * basePerKm));
         }
         ride.setFarePerSeat(fare);
         ride.setDriver(driver);
@@ -73,19 +105,46 @@ public class RideService {
         return rideRepository.save(ride);
     }
 
+    @Cacheable(value = "rides", key = "#source + '-' + #destination + '-' + (#date != null ? #date.toString() : 'nodate') + '-' + #minFare + '-' + #maxFare + '-' + #vehicleModel")
     public List<Ride> searchRide(String source, String destination, java.time.LocalDateTime date,
             Double minFare, Double maxFare, String vehicleModel) {
-        List<Ride> base;
-        if (date != null) {
-            var start = date.toLocalDate().atStartOfDay();
-            var end = start.plusDays(1);
-            base = rideRepository.findBySourceIgnoreCaseAndDestinationIgnoreCaseAndDepartureTimeBetween(source,
-                    destination, start, end);
-        } else {
-            base = rideRepository.findBySourceIgnoreCaseAndDestinationIgnoreCase(source, destination);
-        }
+        
+        final double[] searchSourceCoords = googleMapsService.getCoordinates(source);
+        final double[] searchDestCoords = googleMapsService.getCoordinates(destination);
 
-        return base.stream()
+        List<Ride> allRides = rideRepository.findAll();
+
+        return allRides.stream()
+                .filter(r -> {
+                    if (date != null) {
+                        return r.getDepartureTime().toLocalDate().equals(date.toLocalDate());
+                    }
+                    return true;
+                })
+                .filter(r -> {
+                    // Match source: exact/contains or proximity (25km)
+                    boolean sourceMatched = r.getSource().toLowerCase().contains(source.toLowerCase()) || 
+                                             source.toLowerCase().contains(r.getSource().toLowerCase());
+                    if (!sourceMatched && searchSourceCoords != null && r.getSourceLat() != null && r.getSourceLng() != null) {
+                        double dist = haversine(searchSourceCoords[0], searchSourceCoords[1], r.getSourceLat(), r.getSourceLng());
+                        if (dist <= 25.0) {
+                            sourceMatched = true;
+                        }
+                    }
+                    return sourceMatched;
+                })
+                .filter(r -> {
+                    // Match destination: exact/contains or proximity (25km)
+                    boolean destMatched = r.getDestination().toLowerCase().contains(destination.toLowerCase()) || 
+                                           destination.toLowerCase().contains(r.getDestination().toLowerCase());
+                    if (!destMatched && searchDestCoords != null && r.getDestLat() != null && r.getDestLng() != null) {
+                        double dist = haversine(searchDestCoords[0], searchDestCoords[1], r.getDestLat(), r.getDestLng());
+                        if (dist <= 25.0) {
+                            destMatched = true;
+                        }
+                    }
+                    return destMatched;
+                })
                 .filter(r -> minFare == null || r.getFarePerSeat() >= minFare)
                 .filter(r -> maxFare == null || r.getFarePerSeat() <= maxFare)
                 .filter(r -> vehicleModel == null || r.getVehicleModel() != null
@@ -93,6 +152,7 @@ public class RideService {
                 .toList();
     }
 
+    @Cacheable(value = "rides", key = "'all'")
     public List<Ride> findAll() {
         return rideRepository.findAll();
     }
@@ -108,15 +168,22 @@ public class RideService {
         return R * c;
     }
 
-    public List<Ride> getRidesByDriver(Long driverId) {
-        return rideRepository.findByDriverId(driverId);
+    public List<Ride> getRidesByDriver(String email) {
+        User driver = userRepository.findByEmail(email)
+                .orElseThrow(() -> new com.triply.triplybackend.exception.ResourceNotFoundException("User", "email", email));
+        return rideRepository.findByDriverId(driver.getId());
     }
 
-    public Ride updateRide(Long rideId, Long driverId, RideRequest req) {
-        Ride ride = rideRepository.findById(rideId).orElseThrow(() -> new RuntimeException("Ride not found"));
+    @CacheEvict(value = "rides", allEntries = true)
+    public Ride updateRide(Long rideId, String email, RideRequest req) {
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new com.triply.triplybackend.exception.ResourceNotFoundException("Ride", "id", rideId));
 
-        if (!ride.getDriver().getId().equals(driverId)) {
-            throw new RuntimeException("Unauthorized");
+        User driver = userRepository.findByEmail(email)
+                .orElseThrow(() -> new com.triply.triplybackend.exception.ResourceNotFoundException("User", "email", email));
+
+        if (!ride.getDriver().getId().equals(driver.getId())) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "You do not have permission to update this ride");
         }
 
         // Update basic fields if provided

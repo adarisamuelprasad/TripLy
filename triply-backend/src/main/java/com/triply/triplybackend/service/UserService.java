@@ -1,18 +1,25 @@
 package com.triply.triplybackend.service;
 
-import com.triply.triplybackend.model.User;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.entity.VerificationToken;
 import com.triply.triplybackend.repository.UserRepository;
+import com.triply.triplybackend.repository.VerificationTokenRepository;
+import com.triply.triplybackend.exception.ApiException;
+import com.triply.triplybackend.exception.ResourceNotFoundException;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class UserService {
 
     @Autowired private UserRepository repo;
+    @Autowired private VerificationTokenRepository tokenRepo;
     @Autowired private BCryptPasswordEncoder encoder;
 
     public User register(User u) {
@@ -22,5 +29,43 @@ public class UserService {
 
     public Optional<User> find(String email) {
         return repo.findByEmail(email);
+    }
+
+    public String generateVerificationToken(User user, String purpose) {
+        String token = UUID.randomUUID().toString();
+        // 15 minutes expiration
+        VerificationToken verificationToken = new VerificationToken(token, user, purpose, 15);
+        tokenRepo.save(verificationToken);
+        return token;
+    }
+
+    public void verifyEmail(String token) {
+        VerificationToken verificationToken = tokenRepo.findByTokenAndPurpose(token, "EMAIL_VERIFICATION")
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid token"));
+
+        if (verificationToken.isExpired()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Token expired");
+        }
+
+        User user = verificationToken.getUser();
+        user.setEmailVerified(true);
+        repo.save(user);
+        
+        tokenRepo.delete(verificationToken);
+    }
+
+    public void resetPassword(String token, String newPassword) {
+        VerificationToken verificationToken = tokenRepo.findByTokenAndPurpose(token, "PASSWORD_RESET")
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Invalid token"));
+
+        if (verificationToken.isExpired()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Token expired");
+        }
+
+        User user = verificationToken.getUser();
+        user.setPassword(encoder.encode(newPassword));
+        repo.save(user);
+
+        tokenRepo.delete(verificationToken);
     }
 }

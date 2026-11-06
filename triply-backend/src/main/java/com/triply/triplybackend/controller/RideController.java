@@ -1,14 +1,17 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.Ride;
-import com.triply.triplybackend.payload.requests.RideRequest;
-import com.triply.triplybackend.security.JwtUtil;
+import com.triply.triplybackend.entity.Ride;
+import com.triply.triplybackend.dto.requests.RideRequest;
+import com.triply.triplybackend.dto.responses.RideDTO;
+import com.triply.triplybackend.mapper.RideMapper;
 import com.triply.triplybackend.service.RideService;
+import com.triply.triplybackend.util.ApiResponse;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.servlet.http.HttpServletRequest;
+import java.security.Principal;
 import java.util.List;
 
 @RestController
@@ -19,79 +22,59 @@ public class RideController {
     private RideService rideService;
 
     @Autowired
-    private JwtUtil jwtUtil;
+    private RideMapper rideMapper;
 
     @PostMapping("/post")
-    public ResponseEntity<?> postRide(@RequestBody RideRequest request, HttpServletRequest httpReq) {
-        String authHeader = httpReq.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Unauthorized");
+    public ResponseEntity<ApiResponse<RideDTO>> postRide(@Valid @RequestBody RideRequest request, Principal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Unauthorized"));
         }
-        String token = authHeader.substring(7);
-        if (!jwtUtil.validate(token)) {
-            return ResponseEntity.status(401).body("Invalid token");
-        }
-        Long driverId = jwtUtil.getClaims(token).get("uid", Long.class);
-
-        Ride ride = rideService.postRide(driverId, request);
-        return ResponseEntity.ok(ride);
+        Ride ride = rideService.postRide(principal.getName(), request);
+        return ResponseEntity.ok(ApiResponse.success(rideMapper.toDto(ride), "Ride posted successfully"));
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> searchRide(
+    public ResponseEntity<ApiResponse<List<RideDTO>>> searchRide(
             @RequestParam String source,
             @RequestParam String destination,
             @RequestParam(required = false) String date,
             @RequestParam(required = false) Double minFare,
             @RequestParam(required = false) Double maxFare,
             @RequestParam(required = false) String vehicleModel) {
+        
         java.time.LocalDateTime dateParam = null;
         if (date != null && !date.isBlank()) {
-            // Expect ISO date like 2025-12-02
             dateParam = java.time.LocalDate.parse(date).atStartOfDay();
         }
+        
         List<Ride> rides = rideService.searchRide(source, destination, dateParam, minFare, maxFare, vehicleModel);
-        return ResponseEntity.ok(rides);
+        return ResponseEntity.ok(ApiResponse.success(rideMapper.toDtoList(rides), "Rides fetched successfully"));
     }
 
     @GetMapping
-    public ResponseEntity<?> allRides() {
-        return ResponseEntity.ok(rideService.findAll());
+    public ResponseEntity<ApiResponse<List<RideDTO>>> allRides() {
+        List<Ride> rides = rideService.findAll();
+        return ResponseEntity.ok(ApiResponse.success(rideMapper.toDtoList(rides), "All rides fetched successfully"));
     }
 
     @GetMapping("/my-rides")
-    public ResponseEntity<?> getMyRides(HttpServletRequest httpReq) {
-        String authHeader = httpReq.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Unauthorized");
+    public ResponseEntity<ApiResponse<List<RideDTO>>> getMyRides(Principal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Unauthorized"));
         }
-        String token = authHeader.substring(7);
-        if (!jwtUtil.validate(token)) {
-            return ResponseEntity.status(401).body("Invalid token");
-        }
-        Long driverId = jwtUtil.getClaims(token).get("uid", Long.class);
-
-        return ResponseEntity.ok(rideService.getRidesByDriver(driverId));
+        List<Ride> rides = rideService.getRidesByDriver(principal.getName());
+        return ResponseEntity.ok(ApiResponse.success(rideMapper.toDtoList(rides), "Your rides fetched successfully"));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> updateRide(@PathVariable Long id, @RequestBody RideRequest request,
-            HttpServletRequest httpReq) {
-        String authHeader = httpReq.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Unauthorized");
+    public ResponseEntity<ApiResponse<RideDTO>> updateRide(
+            @PathVariable Long id, 
+            @Valid @RequestBody RideRequest request,
+            Principal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Unauthorized"));
         }
-        String token = authHeader.substring(7);
-        if (!jwtUtil.validate(token)) {
-            return ResponseEntity.status(401).body("Invalid token");
-        }
-        Long driverId = jwtUtil.getClaims(token).get("uid", Long.class);
-
-        try {
-            Ride updated = rideService.updateRide(id, driverId, request);
-            return ResponseEntity.ok(updated);
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(403).body(e.getMessage());
-        }
+        Ride updated = rideService.updateRide(id, principal.getName(), request);
+        return ResponseEntity.ok(ApiResponse.success(rideMapper.toDto(updated), "Ride updated successfully"));
     }
 }

@@ -1,6 +1,25 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Car, Menu, X, Sun, Moon, User as UserIcon, Lock, Bell } from "lucide-react";
+import {
+  Menu,
+  Sun,
+  Moon,
+  User as UserIcon,
+  Lock,
+  Bell,
+  Wallet,
+  LogOut,
+  Home,
+  Search,
+  PlusCircle,
+  Ticket,
+  History,
+  Inbox,
+  LayoutDashboard,
+  Receipt,
+  BellOff,
+} from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,8 +36,10 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   AlertDialog,
@@ -31,16 +52,65 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useState, useEffect } from "react";
+import { toast } from "sonner";
 import { authService } from "../services/authService";
+import { useWebSockets } from "@/hooks/useWebSockets";
+import { useAuth } from "@/hooks/useAuth";
+import Logo from "@/components/common/Logo";
+import { cn } from "@/lib/utils";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: React.ElementType;
+}
+
+const roleLabel = (role?: string) => {
+  if (!role) return "";
+  if (role.includes("ADMIN")) return "Admin";
+  if (role.includes("DRIVER")) return "Driver";
+  return "Passenger";
+};
 
 const Navbar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, isAdmin, isDriver, isPassenger } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [user, setUser] = useState(authService.currentUser);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<"dark" | "light">(
+    document.documentElement.classList.contains("dark") ? "dark" : "light",
+  );
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Initialize WebSockets for real-time notifications
+  useWebSockets();
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
   const [passData, setPassData] = useState({ oldPassword: "", newPassword: "", confirmPassword: "" });
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [notifications, setNotifications] = useState<{ message: string; type: string; timestamp: number; data?: any }[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    const handleNotification = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      setNotifications((prev) => [detail, ...prev].slice(0, 15));
+      setUnreadCount((prev) => prev + 1);
+    };
+
+    window.addEventListener("triply_notification", handleNotification);
+    return () => window.removeEventListener("triply_notification", handleNotification);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Close the mobile drawer whenever the route changes
+  useEffect(() => setMobileMenuOpen(false), [location.pathname]);
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setPassData({ ...passData, [e.target.name]: e.target.value });
@@ -48,415 +118,395 @@ const Navbar = () => {
 
   const submitPasswordChange = async () => {
     if (!passData.oldPassword || !passData.newPassword || !passData.confirmPassword) {
-      alert("All fields are required");
+      toast.error("All fields are required");
       return;
     }
     if (passData.newPassword !== passData.confirmPassword) {
-      alert("New passwords do not match!");
+      toast.error("New passwords do not match");
       return;
     }
 
+    setSavingPassword(true);
     try {
       await authService.updatePassword({
         oldPassword: passData.oldPassword,
-        newPassword: passData.newPassword
+        newPassword: passData.newPassword,
       });
-      alert("Password updated successfully!");
+      toast.success("Password updated successfully");
       setIsPasswordModalOpen(false);
       setPassData({ oldPassword: "", newPassword: "", confirmPassword: "" });
     } catch (error: any) {
       console.error(error);
-      alert(typeof error.response?.data === 'string' ? error.response.data : "Failed to update password");
+      toast.error(typeof error.response?.data === "string" ? error.response.data : "Failed to update password");
+    } finally {
+      setSavingPassword(false);
     }
   };
-
-  useEffect(() => {
-    // Subscribe to auth changes
-    const unsubscribe = authService.subscribe((u) => {
-      setUser(u);
-    });
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
-    const savedTheme = localStorage.getItem("theme");
-    // Default to dark if no theme is saved
-    if (!savedTheme || savedTheme === "dark") {
-      setTheme("dark");
-      document.documentElement.classList.add("dark");
-    } else {
-      setTheme("light");
-      document.documentElement.classList.remove("dark");
-    }
-  }, []);
 
   const toggleTheme = () => {
     const newTheme = theme === "dark" ? "light" : "dark";
     setTheme(newTheme);
     localStorage.setItem("theme", newTheme);
-    if (newTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
+    document.documentElement.classList.toggle("dark", newTheme === "dark");
   };
 
   const handleLogout = () => {
     authService.logout();
     setMobileMenuOpen(false);
     setIsLogoutDialogOpen(false);
-    window.location.href = '/';
-  };
-
-  const confirmLogout = () => {
-    setIsLogoutDialogOpen(true);
+    window.location.href = "/";
   };
 
   const isActive = (path: string) => location.pathname === path;
 
+  const navItems: NavItem[] = isAdmin
+    ? [{ to: "/admin", label: "Admin", icon: LayoutDashboard }]
+    : [
+        { to: "/", label: "Home", icon: Home },
+        { to: "/dashboard", label: "Find rides", icon: Search },
+        ...(isPassenger ? [{ to: "/my-bookings", label: "My bookings", icon: Ticket }] : []),
+        { to: "/post-ride", label: "Offer a ride", icon: PlusCircle },
+        ...(isDriver
+          ? [
+              { to: "/requests", label: "Requests", icon: Inbox },
+              { to: "/ride-history", label: "My rides", icon: History },
+            ]
+          : []),
+      ];
+
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
+
   return (
-    <nav className="bg-[hsl(0,0%,100%)] dark:bg-[hsl(222,47%,11%)] border-b border-[hsla(222,47%,11%,0.1)] dark:border-[hsla(0,0%,100%,0.06)] fixed top-0 left-0 right-0 z-50 w-full px-6 py-2 transition-colors duration-300 shadow-md">
-      <div className="mx-auto max-w-6xl flex items-center justify-between">
-        {/* Logo */}
-        <Link to="/" className="flex items-center gap-3 group">
-          <img src="/triplylogo-black.png" alt="TripLy Logo" className="h-10 w-10 object-contain block dark:hidden" />
-          <img src="/triplylogo-white.png" alt="TripLy Logo" className="h-10 w-10 object-contain hidden dark:block" />
-          <span className="font-display text-xl font-bold text-foreground">
-            TripLy
-          </span>
-        </Link>
+    <header
+      className={cn(
+        "fixed inset-x-0 top-0 z-50 border-b transition-all duration-300",
+        scrolled
+          ? "border-border bg-background/80 shadow-soft backdrop-blur-xl"
+          : "border-transparent bg-background/60 backdrop-blur-md",
+      )}
+    >
+      <nav className="page-container flex h-16 items-center justify-between gap-4">
+        <Logo />
 
-        {/* Desktop Navigation */}
-        <div className="hidden items-center gap-2 md:flex">
-          {!user?.role?.includes('ADMIN') && (
-            <Link to="/">
-              <Button
-                variant={isActive("/") ? "outline" : "ghost"}
-                className={isActive("/") ? "border-black dark:border-white" : ""}
-                size="sm"
-              >
-                Home
-              </Button>
+        {/* Desktop navigation */}
+        <div className="hidden items-center gap-1 lg:flex">
+          {navItems.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={cn(
+                "relative rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                isActive(item.to)
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              {item.label}
             </Link>
-          )}
-
-          {!user?.role?.includes('ADMIN') && (
-            <Link to="/dashboard">
-              <Button
-                variant={isActive("/dashboard") ? "outline" : "ghost"}
-                className={isActive("/dashboard") ? "border-black dark:border-white" : ""}
-                size="sm"
-              >
-                Find Rides
-              </Button>
-            </Link>
-          )}
-          {(user?.role === 'PASSENGER' || user?.role === 'ROLE_PASSENGER') && (
-            <Link to="/my-bookings">
-              <Button
-                variant={isActive("/my-bookings") ? "outline" : "ghost"}
-                className={isActive("/my-bookings") ? "border-black dark:border-white" : ""}
-                size="sm"
-              >
-                Requested Rides
-              </Button>
-            </Link>
-          )}
-          {!user?.role?.includes('ADMIN') && (
-            <Link to="/post-ride">
-              <Button
-                variant={isActive("/post-ride") ? "outline" : "ghost"}
-                className={isActive("/post-ride") ? "border-black dark:border-white" : ""}
-                size="sm"
-              >
-                Offer Ride
-              </Button>
-            </Link>
-          )}
-          {user?.role === 'ROLE_ADMIN' && (
-            <Link to="/admin">
-              <Button
-                variant={isActive("/admin") ? "outline" : "ghost"}
-                className={isActive("/admin") ? "border-black dark:border-white" : ""}
-                size="sm"
-              >
-                Admin Dashboard
-              </Button>
-            </Link>
-          )}
-          {(user?.role === 'ROLE_DRIVER' || user?.role === 'DRIVER') && (
-            <>
-              <Link to="/ride-history">
-                <Button
-                  variant={isActive("/ride-history") ? "outline" : "ghost"}
-                  className={isActive("/ride-history") ? "border-black dark:border-white" : ""}
-                  size="sm"
-                >
-                  Ride History
-                </Button>
-              </Link>
-              <Link to="/requests">
-                <Button
-                  variant={isActive("/requests") ? "outline" : "ghost"}
-                  className={isActive("/requests") ? "border-black dark:border-white" : ""}
-                  size="sm"
-                >
-                  Requests
-                </Button>
-              </Link>
-            </>
-          )}
+          ))}
         </div>
 
-        {/* Auth Buttons & Theme Toggle */}
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="flex items-center gap-1.5">
           <Button
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            className="rounded-full w-9 h-9"
+            className="h-9 w-9 rounded-full text-muted-foreground hover:text-foreground"
+            aria-label="Toggle theme"
           >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-            <span className="sr-only">Toggle theme</span>
+            <ThemeIcon className="h-[18px] w-[18px]" />
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-full w-9 h-9"
-            onClick={() => alert("Notifications feature coming soon!")}
-          >
-            <Bell className="h-4 w-4" />
-            <span className="sr-only">Notifications</span>
-          </Button>
+          {user && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-foreground"
+                  onClick={() => setUnreadCount(0)}
+                  aria-label="Notifications"
+                >
+                  <Bell className="h-[18px] w-[18px]" />
+                  {unreadCount > 0 && (
+                    <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-bold text-white ring-2 ring-background">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-80 p-0" align="end">
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <p className="text-sm font-semibold">Notifications</p>
+                  {notifications.length > 0 && (
+                    <button
+                      className="text-xs font-medium text-primary hover:underline"
+                      onClick={() => setNotifications([])}
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+                <ScrollArea className="max-h-80">
+                  {notifications.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                      <BellOff className="h-6 w-6 text-muted-foreground" />
+                      <p className="text-sm text-muted-foreground">You're all caught up</p>
+                    </div>
+                  ) : (
+                    notifications.map((n, i) => (
+                      <div
+                        key={i}
+                        className={cn(
+                          "border-b border-border/60 px-4 py-3 last:border-0 hover:bg-muted/50",
+                          n.type?.startsWith("TRIP_") && n.data?.rideId && "cursor-pointer",
+                        )}
+                        onClick={() => {
+                          if (n.type?.startsWith("TRIP_") && n.data?.rideId) navigate(`/track/${n.data.rideId}`);
+                        }}
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                            {n.type?.replace(/_/g, " ")}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {new Date(n.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        </div>
+                        <p className="text-sm text-foreground">{n.message}</p>
+                      </div>
+                    ))
+                  )}
+                </ScrollArea>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-10 w-10 rounded-full">
-                  <Avatar className="h-10 w-10 border border-border">
-                    <AvatarImage src={`https://api.dicebear.com/9.x/initials/svg?seed=${user.name || 'User'}`} alt={user.name || 'User'} />
-                    <AvatarFallback>{(user.name || 'U').charAt(0)}</AvatarFallback>
+                <button
+                  className="ml-1 hidden items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-3 shadow-sm transition-colors hover:bg-muted sm:flex"
+                  aria-label="Account menu"
+                >
+                  <Avatar className="h-7 w-7">
+                    <AvatarImage
+                      src={`https://api.dicebear.com/9.x/initials/svg?seed=${user.name || "User"}`}
+                      alt={user.name || "User"}
+                    />
+                    <AvatarFallback>{(user.name || "U").charAt(0)}</AvatarFallback>
                   </Avatar>
-                </Button>
+                  <span className="max-w-[120px] truncate text-sm font-medium">{user.name?.split(" ")[0]}</span>
+                </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" align="end" forceMount>
+              <DropdownMenuContent className="w-60" align="end">
                 <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">{user.name || 'User'}</p>
-                    <p className="text-xs leading-none text-muted-foreground">
-                      {user.email || 'No Email'}
-                    </p>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-sm font-semibold">{user.name || "User"}</p>
+                      <Badge variant="brand" className="text-[10px]">
+                        {roleLabel(user.role)}
+                      </Badge>
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{user.email || "No email"}</p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <Link to="/profile">
-                  <DropdownMenuItem>
-                    <UserIcon className="mr-2 h-4 w-4" />
-                    <span>My Profile</span>
-                  </DropdownMenuItem>
-                </Link>
+                <DropdownMenuItem asChild>
+                  <Link to="/profile">
+                    <UserIcon className="mr-2 h-4 w-4" /> My profile
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/payment-reports">
+                    <Wallet className="mr-2 h-4 w-4" /> Wallet & reports
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/history">
+                    <Receipt className="mr-2 h-4 w-4" /> Payment history
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setIsPasswordModalOpen(true)}>
-                  <Lock className="mr-2 h-4 w-4" />
-                  <span>Change Password</span>
+                  <Lock className="mr-2 h-4 w-4" /> Change password
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={confirmLogout}>
-                  Logout
+                <DropdownMenuItem
+                  onClick={() => setIsLogoutDialogOpen(true)}
+                  className="text-destructive focus:text-destructive"
+                >
+                  <LogOut className="mr-2 h-4 w-4" /> Log out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <>
-              <Link to="/login">
-                <Button variant="ghost" size="sm">
-                  Sign In
-                </Button>
-              </Link>
-              <Link to="/register">
-                <Button variant="gradient" size="sm">
-                  Get Started
-                </Button>
-              </Link>
-            </>
-          )}
-        </div>
-
-        <Dialog open={isPasswordModalOpen} onOpenChange={setIsPasswordModalOpen}>
-          <DialogContent className="sm:max-w-[425px]">
-            <DialogHeader>
-              <DialogTitle>Edit Profile Password</DialogTitle>
-              <DialogDescription>
-                Enter your current password and the new password below.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="oldPassword" className="text-right">
-                  Current
-                </Label>
-                <Input
-                  id="oldPassword"
-                  name="oldPassword"
-                  type="password"
-                  value={passData.oldPassword}
-                  onChange={handlePasswordChange}
-                  className="col-span-3"
-                />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="newPassword" className="text-right">
-                  New
-                </Label>
-                <Input
-                  id="newPassword"
-                  name="newPassword"
-                  type="password"
-                  value={passData.newPassword}
-                  onChange={handlePasswordChange}
-                  className="col-span-3"
-                />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="confirmPassword" className="text-right">
-                  Confirm
-                </Label>
-                <Input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type="password"
-                  value={passData.confirmPassword}
-                  onChange={handlePasswordChange}
-                  className="col-span-3"
-                />
-              </div>
+            <div className="hidden items-center gap-2 sm:flex">
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/login">Sign in</Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link to="/register">Get started</Link>
+              </Button>
             </div>
-            <DialogFooter>
-              <Button type="submit" onClick={submitPasswordChange}>Save changes</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          )}
 
-        <AlertDialog open={isLogoutDialogOpen} onOpenChange={setIsLogoutDialogOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-              <AlertDialogDescription>
-                You will be logged out of your account.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleLogout}>Logout</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        {/* Mobile Menu Button */}
-        <div className="flex items-center gap-2 md:hidden">
           <Button
             variant="ghost"
             size="icon"
-            onClick={toggleTheme}
-            className="rounded-full w-9 h-9"
+            className="h-9 w-9 lg:hidden"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open menu"
           >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-            <span className="sr-only">Toggle theme</span>
+            <Menu className="h-5 w-5" />
           </Button>
-
-          <button
-            className="text-foreground"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          >
-            {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
         </div>
-      </div>
+      </nav>
 
-      {/* Mobile Menu */}
-      {mobileMenuOpen && (
-        <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4 md:hidden">
-          {!user?.role?.includes('ADMIN') && (
-            <Link to="/" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">
-                Home
-              </Button>
-            </Link>
+      {/* Mobile drawer */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="right" className="flex w-[300px] flex-col p-0 sm:w-[340px]">
+          <SheetHeader className="border-b border-border p-5 text-left">
+            <SheetTitle asChild>
+              <div>
+                <Logo size="sm" />
+              </div>
+            </SheetTitle>
+          </SheetHeader>
+
+          {user && (
+            <div className="flex items-center gap-3 border-b border-border p-5">
+              <Avatar className="h-10 w-10">
+                <AvatarImage src={`https://api.dicebear.com/9.x/initials/svg?seed=${user.name || "User"}`} />
+                <AvatarFallback>{(user.name || "U").charAt(0)}</AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{user.name}</p>
+                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+              </div>
+            </div>
           )}
-          {!user?.role?.includes('ADMIN') && (
-            <Link to="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">
-                Find Rides
-              </Button>
-            </Link>
-          )}
-          {(user?.role === 'PASSENGER' || user?.role === 'ROLE_PASSENGER') && (
-            <Link to="/my-bookings" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">
-                Requested Rides
-              </Button>
-            </Link>
-          )}
-          {!user?.role?.includes('ADMIN') && (
-            <Link to="/post-ride" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="ghost" className="w-full justify-start">
-                Offer Ride
-              </Button>
-            </Link>
-          )}
-          {
-            user?.role === 'ROLE_ADMIN' && (
-              <Link to="/admin" onClick={() => setMobileMenuOpen(false)}>
-                <Button variant="ghost" className="w-full justify-start">
-                  Admin Dashboard
-                </Button>
+
+          <div className="flex-1 space-y-1 overflow-y-auto p-3">
+            {navItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  isActive(item.to) ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted",
+                )}
+              >
+                <item.icon className="h-4 w-4" />
+                {item.label}
               </Link>
-            )
-          }
+            ))}
+            {user && (
+              <>
+                <div className="my-2 border-t border-border" />
+                {[
+                  { to: "/profile", label: "My profile", icon: UserIcon },
+                  { to: "/payment-reports", label: "Wallet & reports", icon: Wallet },
+                  { to: "/history", label: "Payment history", icon: Receipt },
+                ].map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                      isActive(item.to) ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted",
+                    )}
+                  >
+                    <item.icon className="h-4 w-4" />
+                    {item.label}
+                  </Link>
+                ))}
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setIsPasswordModalOpen(true);
+                  }}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <Lock className="h-4 w-4" /> Change password
+                </button>
+              </>
+            )}
+          </div>
 
-
-          {
-            (user?.role === 'ROLE_DRIVER' || user?.role === 'DRIVER') && (
-              <Link to="/ride-history" onClick={() => setMobileMenuOpen(false)}>
-                <Button variant="ghost" className="w-full justify-start">
-                  Ride History
-                </Button>
-              </Link>
-            )
-          }
-
-
-          <div className="mt-2 flex gap-2 flex-col">
+          <div className="border-t border-border p-4">
             {user ? (
-              <Button variant="outline" className="w-full" onClick={confirmLogout}>
-                Logout ({user.name || 'User'})
+              <Button
+                variant="outline"
+                className="w-full text-destructive hover:text-destructive"
+                onClick={() => setIsLogoutDialogOpen(true)}
+              >
+                <LogOut /> Log out
               </Button>
             ) : (
-              <div className="flex gap-2">
-                <Link to="/login" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full">
-                    Sign In
-                  </Button>
-                </Link>
-                <Link to="/register" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="gradient" className="w-full">
-                    Get Started
-                  </Button>
-                </Link>
+              <div className="grid grid-cols-2 gap-2">
+                <Button asChild variant="outline">
+                  <Link to="/login">Sign in</Link>
+                </Button>
+                <Button asChild>
+                  <Link to="/register">Get started</Link>
+                </Button>
               </div>
             )}
           </div>
-        </div>
-      )}
-    </nav>
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={isPasswordModalOpen} onOpenChange={setIsPasswordModalOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Change password</DialogTitle>
+            <DialogDescription>Enter your current password, then choose a new one.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            {[
+              { id: "oldPassword", label: "Current password" },
+              { id: "newPassword", label: "New password" },
+              { id: "confirmPassword", label: "Confirm new password" },
+            ].map((f) => (
+              <div key={f.id} className="space-y-2">
+                <Label htmlFor={f.id}>{f.label}</Label>
+                <Input
+                  id={f.id}
+                  name={f.id}
+                  type="password"
+                  autoComplete={f.id === "oldPassword" ? "current-password" : "new-password"}
+                  value={passData[f.id as keyof typeof passData]}
+                  onChange={handlePasswordChange}
+                />
+              </div>
+            ))}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setIsPasswordModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={submitPasswordChange} disabled={savingPassword}>
+              {savingPassword ? "Saving…" : "Update password"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={isLogoutDialogOpen} onOpenChange={setIsLogoutDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Log out of TripLy?</AlertDialogTitle>
+            <AlertDialogDescription>You'll need to sign in again to manage your rides and bookings.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleLogout} className="bg-destructive hover:bg-destructive/90">
+              Log out
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </header>
   );
 };
 

@@ -1,20 +1,21 @@
 import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IndianRupee, Armchair, TrendingUp, MapPin, BarChart3 } from 'lucide-react';
 import { User } from "@/services/adminService";
 import { Ride } from "@/services/rideService";
 import { Booking } from "@/services/bookingService";
-import { 
-  ResponsiveContainer, 
-  PieChart, 
-  Pie, 
-  Cell, 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend,
+import StatCard from "@/components/common/StatCard";
+import EmptyState from "@/components/common/EmptyState";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
   AreaChart,
   Area
 } from 'recharts';
@@ -25,12 +26,64 @@ interface AnalyticsTabProps {
   bookings: Booking[];
 }
 
+// Theme tokens resolve per light/dark mode, so charts follow the active theme.
+const token = (name: string) => `hsl(var(--${name}))`;
+
+const ROLE_COLORS: Record<string, string> = {
+  Passenger: token('primary'),
+  Driver: token('secondary'),
+  Admin: token('warning'),
+};
+
+const STATUS_COLORS: Record<string, string> = {
+  CONFIRMED: token('success'),
+  COMPLETED: token('success'),
+  APPROVED: token('info'),
+  ACCEPTED: token('info'),
+  PENDING: token('warning'),
+  CANCELLED: token('destructive'),
+  REJECTED: token('destructive'),
+};
+
+const axisProps = {
+  tick: { fill: token('muted-foreground'), fontSize: 12 },
+  axisLine: { stroke: token('border') },
+  tickLine: false,
+};
+
+const tooltipProps = {
+  contentStyle: {
+    backgroundColor: token('popover'),
+    border: `1px solid ${token('border')}`,
+    borderRadius: 10,
+    boxShadow: 'var(--shadow-elevated)',
+    color: token('popover-foreground'),
+    fontSize: 12,
+  },
+  labelStyle: { color: token('muted-foreground'), marginBottom: 4 },
+  itemStyle: { color: token('popover-foreground') },
+};
+
+const ChartCard = ({ title, description, className, children }: { title: string; description?: string; className?: string; children: React.ReactNode }) => (
+  <div className={`surface p-5 ${className ?? ''}`}>
+    <div className="mb-4">
+      <h3 className="font-display text-base font-bold text-foreground">{title}</h3>
+      {description && <p className="text-xs text-muted-foreground">{description}</p>}
+    </div>
+    {children}
+  </div>
+);
+
+const NoData = () => (
+  <EmptyState className="h-[280px] border-0 bg-transparent py-6" icon={BarChart3} title="No data yet" />
+);
+
 const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ users, rides, bookings }) => {
-  
+
   // Process User Data
   const userRoles = users.reduce((acc, user) => {
-    const role = user.role === 'ROLE_ADMIN' ? 'Admin' : 
-                 user.role === 'ROLE_DRIVER' ? 'Driver' : 'Passenger';
+    const role = user.role === 'ROLE_ADMIN' ? 'Admin' :
+      user.role === 'ROLE_DRIVER' ? 'Driver' : 'Passenger';
     acc[role] = (acc[role] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
@@ -40,8 +93,6 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ users, rides, bookings }) =
     value: userRoles[role]
   }));
 
-  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
-
   // Process Booking Data
   const bookingStatus = bookings.reduce((acc, booking) => {
     const status = booking.status || 'UNKNOWN';
@@ -50,223 +101,173 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ users, rides, bookings }) =
   }, {} as Record<string, number>);
 
   const bookingStatusData = Object.keys(bookingStatus).map(status => ({
-    name: status,
+    name: status.charAt(0) + status.slice(1).toLowerCase(),
+    key: status,
     value: bookingStatus[status]
   }));
 
-  const STATUS_COLORS: Record<string, string> = {
-    'CONFIRMED': '#00C49F',
-    'PENDING': '#FFBB28',
-    'CANCELLED': '#FF8042',
-    'UNKNOWN': '#8884d8'
-  };
-
-  // Process Ride Data (Rides per Day)
-  // Assuming departureTime is an ISO string
+  // Rides per day (departureTime is an ISO string)
   const ridesPerDay = rides.reduce((acc, ride) => {
-    try {
-      const date = new Date(ride.departureTime).toLocaleDateString();
-      acc[date] = (acc[date] || 0) + 1;
-    } catch (e) {
-      // ignore invalid dates
+    const d = new Date(ride.departureTime);
+    if (!isNaN(d.getTime())) {
+      const key = d.toISOString().slice(0, 10);
+      acc[key] = (acc[key] || 0) + 1;
     }
     return acc;
   }, {} as Record<string, number>);
 
-  const ridesData = Object.keys(ridesPerDay).map(date => ({
-    date,
-    rides: ridesPerDay[date]
-  })).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const ridesData = Object.keys(ridesPerDay)
+    .sort()
+    .map(key => ({
+      date: new Date(key).toLocaleDateString([], { day: 'numeric', month: 'short' }),
+      rides: ridesPerDay[key]
+    }));
 
   // Revenue Estimate (Confirmed Bookings * Seats * Fare)
-  // We need to match booking to ride to get fare
   const revenue = bookings.reduce((total, booking) => {
     if (booking.status === 'CONFIRMED' && booking.ride) {
-       // Note: Booking type in AdminDashboard might just have ride object nested
-       // We'll assume booking.ride has farePerSeat
-       return total + (booking.seatsBooked * (booking.ride.farePerSeat || 0));
+      return total + (booking.seatsBooked * (booking.ride.farePerSeat || 0));
     }
     return total;
   }, 0);
 
+  const avgSeats = rides.length > 0
+    ? (rides.reduce((acc, r) => acc + (r.availableSeats || 0), 0) / rides.length).toFixed(1)
+    : '0';
+
+  const confirmed = bookings.filter(b => b.status === 'CONFIRMED').length;
+  const conversion = bookings.length ? `${Math.round((confirmed / bookings.length) * 100)}%` : '—';
+
+  const topDestinations = Object.entries(rides.reduce((acc, ride) => {
+    acc[ride.destination] = (acc[ride.destination] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card glass>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              className="h-4 w-4 text-muted-foreground"
-            >
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">₹{revenue.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">
-              Estimated from confirmed bookings
-            </p>
-          </CardContent>
-        </Card>
-         <Card glass>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Avg. Seats per Ride</CardTitle>
-             <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              className="h-4 w-4 text-muted-foreground"
-            >
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-               {rides.length > 0 
-                 ? (rides.reduce((acc, r) => acc + (r.availableSeats || 0), 0) / rides.length).toFixed(1) 
-                 : 0}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Available seats average
-            </p>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Estimated revenue" value={`₹${revenue.toLocaleString('en-IN')}`} icon={IndianRupee} tone="success" hint="From confirmed bookings" />
+        <StatCard label="Avg. seats per ride" value={avgSeats} icon={Armchair} tone="info" hint="Available seats average" />
+        <StatCard label="Booking confirmation rate" value={conversion} icon={TrendingUp} tone="primary" hint={`${confirmed} of ${bookings.length} confirmed`} />
+        <StatCard label="Destinations served" value={new Set(rides.map(r => r.destination)).size} icon={MapPin} tone="secondary" />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        
-        {/* User Distribution Chart */}
-        <Card glass className="col-span-3">
-          <CardHeader>
-            <CardTitle>User Distribution</CardTitle>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <div className="h-[300px] w-full">
+      <div className="grid gap-4 lg:grid-cols-5">
+        <ChartCard title="Ride activity" description="Rides by departure date" className="lg:col-span-3">
+          {ridesData.length === 0 ? <NoData /> : (
+            <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={userRoleData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    paddingAngle={5}
-                    dataKey="value"
-                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                  >
-                    {userRoleData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Ride Activity Chart */}
-        <Card glass className="col-span-4">
-          <CardHeader>
-            <CardTitle>Ride Activity</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={ridesData}
-                  margin={{
-                    top: 10,
-                    right: 30,
-                    left: 0,
-                    bottom: 0,
-                  }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
-                  <XAxis dataKey="date" />
-                  <YAxis />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '8px' }}
-                    itemStyle={{ color: '#fff' }}
-                  />
-                  <Area type="monotone" dataKey="rides" stroke="#8884d8" fill="#8884d8" fillOpacity={0.3} />
+                <AreaChart data={ridesData} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="ridesFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={token('primary')} stopOpacity={0.35} />
+                      <stop offset="100%" stopColor={token('primary')} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke={token('border')} vertical={false} />
+                  <XAxis dataKey="date" {...axisProps} />
+                  <YAxis allowDecimals={false} {...axisProps} axisLine={false} />
+                  <Tooltip {...tooltipProps} cursor={{ stroke: token('border') }} />
+                  <Area type="monotone" dataKey="rides" name="Rides" stroke={token('primary')} strokeWidth={2} fill="url(#ridesFill)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </ChartCard>
+
+        <ChartCard title="User distribution" description="Accounts by role" className="lg:col-span-2">
+          {userRoleData.length === 0 ? <NoData /> : (
+            <>
+              <div className="h-[200px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={userRoleData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={58}
+                      outerRadius={84}
+                      paddingAngle={3}
+                      dataKey="value"
+                      stroke={token('card')}
+                      strokeWidth={2}
+                    >
+                      {userRoleData.map((entry) => (
+                        <Cell key={entry.name} fill={ROLE_COLORS[entry.name] ?? token('muted-foreground')} />
+                      ))}
+                    </Pie>
+                    <Tooltip {...tooltipProps} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <ul className="mt-4 space-y-2">
+                {userRoleData.map((entry) => (
+                  <li key={entry.name} className="flex items-center justify-between text-sm">
+                    <span className="flex items-center gap-2 text-muted-foreground">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: ROLE_COLORS[entry.name] }} />
+                      {entry.name}
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {entry.value} <span className="text-muted-foreground">({Math.round((entry.value / users.length) * 100)}%)</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </ChartCard>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-2">
-         {/* Booking Status Chart */}
-         <Card glass>
-          <CardHeader>
-            <CardTitle>Booking Status</CardTitle>
-          </CardHeader>
-          <CardContent>
-             <div className="h-[300px] w-full">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ChartCard title="Booking status" description="Current state of all bookings">
+          {bookingStatusData.length === 0 ? <NoData /> : (
+            <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={bookingStatusData}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip cursor={{fill: 'transparent'}} />
-                  <Bar dataKey="value" fill="#82ca9d">
-                    {bookingStatusData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || '#8884d8'} />
+                <BarChart data={bookingStatusData} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={token('border')} vertical={false} />
+                  <XAxis dataKey="name" {...axisProps} />
+                  <YAxis allowDecimals={false} {...axisProps} axisLine={false} />
+                  <Tooltip {...tooltipProps} cursor={{ fill: token('muted'), opacity: 0.5 }} />
+                  <Bar dataKey="value" name="Bookings" radius={[6, 6, 0, 0]} maxBarSize={56}>
+                    {bookingStatusData.map((entry) => (
+                      <Cell key={entry.key} fill={STATUS_COLORS[entry.key] || token('muted-foreground')} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </ChartCard>
 
-        {/* Top Routes (Simple List for now) */}
-         <Card glass>
-          <CardHeader>
-            <CardTitle>Popular Destinations</CardTitle>
-          </CardHeader>
-          <CardContent>
-             <div className="space-y-4">
-               {Object.entries(rides.reduce((acc, ride) => {
-                 acc[ride.destination] = (acc[ride.destination] || 0) + 1;
-                 return acc;
-               }, {} as Record<string, number>))
-               .sort((a, b) => b[1] - a[1])
-               .slice(0, 5)
-               .map(([dest, count], i) => (
-                 <div key={dest} className="flex items-center">
-                    <div className="ml-4 space-y-1">
-                      <p className="text-sm font-medium leading-none">{i + 1}. {dest}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {count} rides offered
-                      </p>
+        <ChartCard title="Popular destinations" description="Top 5 by rides offered">
+          {topDestinations.length === 0 ? <NoData /> : (
+            <ol className="space-y-4">
+              {topDestinations.map(([dest, count], i) => {
+                const pct = (count / rides.length) * 100;
+                return (
+                  <li key={dest}>
+                    <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
+                          {i + 1}
+                        </span>
+                        <span className="truncate font-medium text-foreground">{dest}</span>
+                      </span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {count} ride{count > 1 ? 's' : ''} · {pct.toFixed(1)}%
+                      </span>
                     </div>
-                    <div className="ml-auto font-medium">
-                      {((count / rides.length) * 100).toFixed(1)}%
+                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                     </div>
-                  </div>
-               ))}
-             </div>
-          </CardContent>
-        </Card>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </ChartCard>
       </div>
     </div>
   );

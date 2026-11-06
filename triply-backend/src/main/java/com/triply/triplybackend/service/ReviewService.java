@@ -1,9 +1,9 @@
 package com.triply.triplybackend.service;
 
-import com.triply.triplybackend.model.Ride;
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.model.Review;
-import com.triply.triplybackend.payload.requests.ReviewRequest;
+import com.triply.triplybackend.entity.Ride;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.entity.Review;
+import com.triply.triplybackend.dto.requests.ReviewRequest;
 import com.triply.triplybackend.repository.ReviewRepository;
 import com.triply.triplybackend.repository.RideRepository;
 import com.triply.triplybackend.repository.UserRepository;

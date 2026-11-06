@@ -1,22 +1,51 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import Navbar from '../components/Navbar';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
+import { toast } from 'sonner';
 import { Button } from "@/components/ui/button";
-import { Download, CheckCircle, Home } from "lucide-react";
+import { Download, CheckCircle2, Home, Receipt, Ticket, Loader2, SearchX, Copy } from "lucide-react";
+import EmptyState from '@/components/common/EmptyState';
 
+const formatDate = (value: any) => {
+    if (!value) return 'N/A';
+    try {
+        // Handle array format [yyyy, mm, dd, hh, mm]
+        if (Array.isArray(value)) {
+            const [y, m, d] = value;
+            return new Date(y, m - 1, d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        return new Date(value).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) { return 'N/A'; }
+};
+
+const formatTime = (value: any) => {
+    if (!value) return 'N/A';
+    try {
+        if (Array.isArray(value)) {
+            const [, , , h, min] = value;
+            return new Date(0, 0, 0, h, min).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return 'N/A'; }
+};
+
+/*
+ * The ticket and invoice below are "paper" documents captured to PDF via html2canvas,
+ * so they intentionally keep a fixed light palette regardless of the app theme.
+ */
 const PaymentSuccess = () => {
     const location = useLocation();
     const { amount, transactionId, ride, bookingId, bookingDetails } = location.state || {};
     const receiptRef = useRef<HTMLDivElement>(null);
     const ticketRef = useRef<HTMLDivElement>(null);
+    const [downloading, setDownloading] = useState<'ticket' | 'invoice' | null>(null);
 
     const generatePDF = async (elementRef: React.RefObject<HTMLDivElement>, fileName: string) => {
         if (!elementRef.current) return;
 
         try {
-            const canvas = await html2canvas(elementRef.current, { scale: 2 });
+            const canvas = await html2canvas(elementRef.current, { scale: 2, backgroundColor: '#ffffff' });
             const imgData = canvas.toDataURL('image/png');
             const pdf = new jsPDF('p', 'mm', 'a4');
             const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -24,257 +53,278 @@ const PaymentSuccess = () => {
 
             pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
             pdf.save(`${fileName}.pdf`);
+            toast.success("Download started");
         } catch (err) {
             console.error("Failed to generate PDF", err);
-            alert("Could not generate PDF.");
+            toast.error("Could not generate PDF. Please try again.");
         }
+    };
+
+    const download = async (kind: 'ticket' | 'invoice') => {
+        setDownloading(kind);
+        if (kind === 'ticket') {
+            await generatePDF(ticketRef, `ticket_${bookingId || 'triply'}`);
+        } else {
+            await generatePDF(receiptRef, `invoice_${transactionId || bookingId || 'triply'}`);
+        }
+        setDownloading(null);
+    };
+
+    const copyTxn = () => {
+        if (!transactionId) return;
+        navigator.clipboard?.writeText(transactionId).then(
+            () => toast.success("Transaction ID copied"),
+            () => toast.error("Couldn't copy to clipboard"),
+        );
     };
 
     if (!amount && !ride) {
         return (
-            <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-                <Navbar />
-                <div className="text-center">
-                    <h2 className="text-2xl font-bold text-gray-900 mb-4">No Payment Details Found</h2>
-                    <p className="text-gray-600 mb-8">It seems you've reached this page without completing a payment.</p>
-                    <Link to="/">
-                        <Button>Go Home</Button>
-                    </Link>
-                </div>
+            <div className="page-container py-16">
+                <EmptyState
+                    icon={SearchX}
+                    title="No payment details found"
+                    description="It looks like you reached this page without completing a payment."
+                    action={
+                        <Button asChild>
+                            <Link to="/">Go home</Link>
+                        </Button>
+                    }
+                />
             </div>
         );
     }
 
-    return (
-        <div className="min-h-screen bg-gray-50 pb-20">
-            <Navbar />
+    const seats = bookingDetails?.seats || 1;
+    const amountStr = amount ? Number(amount).toFixed(2) : '0.00';
+    const perSeat = amount ? (Number(amount) / seats).toFixed(2) : '0.00';
 
-            <div className="container mx-auto px-4 pt-12 max-w-4xl">
-                <div className="text-center mb-12">
-                    <div className="mx-auto w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6">
-                        <CheckCircle className="w-10 h-10 text-green-600" />
+    return (
+        <div className="relative">
+            <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-80" />
+            <div className="page-container relative py-10 sm:py-14">
+                {/* Hero */}
+                <div className="mx-auto mb-10 max-w-xl text-center animate-fade-in">
+                    <div className="relative mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+                        <span className="absolute inset-0 animate-ping rounded-full bg-success/20 [animation-iteration-count:2]" />
+                        <span className="relative flex h-20 w-20 items-center justify-center rounded-full bg-success/15 ring-8 ring-success/5">
+                            <CheckCircle2 className="h-10 w-10 text-success" />
+                        </span>
                     </div>
-                    <h1 className="text-4xl font-bold text-gray-900 mb-4">Booking Confirmed!</h1>
-                    <p className="text-lg text-gray-600">Your seat has been successfully reserved. Safe travels!</p>
+                    <h1 className="font-display text-3xl font-bold text-foreground sm:text-4xl">Payment successful</h1>
+                    <p className="mt-3 text-muted-foreground sm:text-lg">
+                        Your seat is reserved. We've generated your ticket and tax invoice below. Safe travels!
+                    </p>
+
+                    <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-x-6 gap-y-2 rounded-xl border border-border bg-card px-5 py-3 text-sm shadow-soft">
+                        <span className="text-muted-foreground">
+                            Paid <span className="font-semibold text-foreground">₹{amountStr}</span>
+                        </span>
+                        <span className="hidden h-4 w-px bg-border sm:block" />
+                        <span className="text-muted-foreground">
+                            Booking <span className="font-mono font-semibold text-foreground">#{bookingId || 'PENDING'}</span>
+                        </span>
+                        {transactionId && (
+                            <>
+                                <span className="hidden h-4 w-px bg-border sm:block" />
+                                <button onClick={copyTxn} className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover:text-foreground" title="Copy transaction ID">
+                                    {transactionId} <Copy className="h-3 w-3" />
+                                </button>
+                            </>
+                        )}
+                    </div>
                 </div>
 
-                <div className="grid md:grid-cols-2 gap-8">
-                    {/* Ticket Section (Downloadable) */}
-                    <div>
-                        <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-xl font-bold text-gray-900">Your Ticket</h2>
-                            <Button onClick={() => generatePDF(ticketRef, `ticket_${bookingId || 'triply'}`)} variant="outline" size="sm">
-                                <Download className="w-4 h-4 mr-2" /> Download Ticket
+                <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[380px_1fr] lg:items-start">
+                    {/* Ticket */}
+                    <section>
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-foreground">
+                                <Ticket className="h-5 w-5 text-primary" /> Your ticket
+                            </h2>
+                            <Button onClick={() => download('ticket')} variant="outline" size="sm" disabled={downloading !== null}>
+                                {downloading === 'ticket' ? <Loader2 className="animate-spin" /> : <Download />} Download
                             </Button>
                         </div>
 
-                        <div ref={ticketRef} className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden relative">
-                            {/* Ticket Header */}
-                            <div className="bg-indigo-600 p-6 text-white">
-                                <h3 className="text-2xl font-bold tracking-wider">TRIPLY TICKET</h3>
-                                <p className="text-indigo-100 text-sm opacity-90">Ride Sharing Platform</p>
+                        <div ref={ticketRef} className="overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-elevated">
+                            <div className="bg-indigo-600 px-6 py-5 text-white">
+                                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-200">Boarding pass</p>
+                                <h3 className="mt-1 text-2xl font-bold tracking-tight">TripLy</h3>
                             </div>
 
-                            {/* Ticket Body */}
-                            <div className="p-6 space-y-6">
-                                <div className="flex justify-between items-start">
+                            <div className="space-y-5 p-6">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <p className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">From</p>
+                                        <p className="truncate text-lg font-bold">{ride?.source || 'N/A'}</p>
+                                    </div>
+                                    <div className="min-w-0 text-right">
+                                        <p className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">To</p>
+                                        <p className="truncate text-lg font-bold">{ride?.destination || 'N/A'}</p>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-4">
                                     <div>
-                                        <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Source</p>
-                                        <p className="font-bold text-gray-900 text-lg">{ride?.source || 'N/A'}</p>
+                                        <p className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Date</p>
+                                        <p className="font-semibold">{formatDate(ride?.departureTime)}</p>
                                     </div>
                                     <div className="text-right">
-                                        <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Destination</p>
-                                        <p className="font-bold text-gray-900 text-lg">{ride?.destination || 'N/A'}</p>
+                                        <p className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Time</p>
+                                        <p className="font-semibold">{formatTime(ride?.departureTime)}</p>
                                     </div>
-                                </div>
-
-                                <div>
-                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Date</p>
-                                    <p className="font-medium text-gray-900">
-                                        {(() => {
-                                            if (!ride?.departureTime) return 'N/A';
-                                            try {
-                                                // Handle array format [yyyy, mm, dd, hh, mm]
-                                                if (Array.isArray(ride.departureTime)) {
-                                                    const [y, m, d] = ride.departureTime;
-                                                    return new Date(y, m - 1, d).toLocaleDateString();
-                                                }
-                                                return new Date(ride.departureTime).toLocaleDateString();
-                                            } catch (e) { return 'N/A'; }
-                                        })()}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Time</p>
-                                    <p className="font-medium text-gray-900">
-                                        {(() => {
-                                            if (!ride?.departureTime) return 'N/A';
-                                            try {
-                                                // Handle array format [yyyy, mm, dd, hh, mm]
-                                                if (Array.isArray(ride.departureTime)) {
-                                                    const [, , d, h, min] = ride.departureTime;
-                                                    return new Date(0, 0, 0, h, min).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                                }
-                                                return new Date(ride.departureTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                                            } catch (e) { return 'N/A'; }
-                                        })()}
-                                    </p>
                                 </div>
                             </div>
 
-                            <div className="border-t border-dashed border-gray-300 my-4"></div>
+                            {/* Perforation */}
+                            <div className="relative h-6">
+                                <span className="absolute -left-3 top-0 h-6 w-6 rounded-full bg-background" />
+                                <span className="absolute -right-3 top-0 h-6 w-6 rounded-full bg-background" />
+                                <div className="absolute inset-x-5 top-1/2 border-t-2 border-dashed border-slate-200" />
+                            </div>
 
-                            <div className="flex justify-between items-center">
+                            <div className="flex items-center justify-between gap-4 px-6 pb-4 pt-2">
                                 <div>
-                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Passengers</p>
-                                    <p className="font-bold text-gray-900">{bookingDetails?.seats || 1} Seat(s)</p>
+                                    <p className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Passengers</p>
+                                    <p className="font-bold">{seats} seat{seats > 1 ? 's' : ''}</p>
                                 </div>
                                 <div className="text-right">
-                                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Booking ID</p>
-                                    <p className="font-mono text-gray-900">#{bookingId || 'PENDING'}</p>
+                                    <p className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Booking ID</p>
+                                    <p className="font-mono font-semibold">#{bookingId || 'PENDING'}</p>
                                 </div>
                             </div>
+
+                            <div className="flex items-center justify-between gap-4 border-t border-slate-100 bg-slate-50 px-6 py-4">
+                                <div
+                                    className="h-8 w-40"
+                                    style={{ backgroundImage: 'repeating-linear-gradient(90deg, #0f172a 0 2px, transparent 2px 4px, #0f172a 4px 5px, transparent 5px 8px)' }}
+                                />
+                                <span className="text-xs text-slate-500">Valid for one ride</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Invoice */}
+                    <section className="min-w-0">
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-foreground">
+                                <Receipt className="h-5 w-5 text-primary" /> Tax invoice
+                            </h2>
+                            <Button onClick={() => download('invoice')} variant="outline" size="sm" disabled={downloading !== null}>
+                                {downloading === 'invoice' ? <Loader2 className="animate-spin" /> : <Download />} Download
+                            </Button>
                         </div>
 
-                        {/* Ticket Footer (Barcode-ish) */}
-                        <div className="bg-gray-50 p-4 border-t border-gray-100 flex justify-between items-center">
-                            <div className="h-8 w-48 bg-gray-200" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 2px, #000 2px, #000 4px)' }}></div>
-                            <span className="text-xs text-gray-400">Valid for one ride</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Receipt Section (Downloadable) */}
-                {/* Professional Invoice Section */}
-                <div className="w-full">
-                    <div className="flex justify-between items-center mb-4">
-                        <h2 className="text-xl font-bold text-gray-900">Tax Invoice</h2>
-                        <Button onClick={() => generatePDF(receiptRef, `invoice_${transactionId || bookingId || 'triply'}`)} variant="outline" size="sm">
-                            <Download className="w-4 h-4 mr-2" /> Download Invoice
-                        </Button>
-                    </div>
-
-                    <div ref={receiptRef} className="bg-white rounded-lg shadow-xl overflow-hidden print:shadow-none">
-                        {/* Invoice Header */}
-                        <div className="p-8 border-b border-gray-100 flex justify-between items-start">
-                            <div>
-                                <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                                    <div className="h-8 w-8 bg-black rounded-lg flex items-center justify-center">
-                                        <span className="text-white font-bold text-sm">T</span>
+                        <div className="overflow-x-auto rounded-2xl shadow-elevated">
+                            <div ref={receiptRef} className="min-w-[520px] overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900">
+                                <div className="flex items-start justify-between border-b border-slate-100 p-6 sm:p-8">
+                                    <div>
+                                        <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
+                                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">T</span>
+                                            TripLy Inc.
+                                        </h3>
+                                        <p className="mt-1 text-sm text-slate-500">Ride Sharing Platform</p>
                                     </div>
-                                    TripLy Inc.
-                                </h1>
-                                <p className="text-sm text-slate-500 mt-1">Ride Sharing Platform</p>
-                            </div>
-                            <div className="text-right">
-                                <h2 className="text-lg font-semibold text-slate-400 uppercase tracking-widest">Invoice</h2>
-                                <p className="text-slate-900 font-medium mt-1">#INV-{transactionId?.substring(0, 8) || bookingId || '0000'}</p>
-                                <p className="text-sm text-slate-500">{new Date().toLocaleDateString()}</p>
-                            </div>
-                        </div>
+                                    <div className="text-right">
+                                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Invoice</p>
+                                        <p className="mt-1 font-semibold">#INV-{transactionId?.substring(0, 8) || bookingId || '0000'}</p>
+                                        <p className="text-sm text-slate-500">{new Date().toLocaleDateString()}</p>
+                                    </div>
+                                </div>
 
-                        {/* Billed To / From */}
-                        <div className="p-8 grid grid-cols-2 gap-8">
-                            <div>
-                                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Billed To</h3>
-                                <div className="text-slate-900 text-sm font-medium">Passenger</div>
-                                <div className="text-slate-500 text-sm">
-                                    {bookingDetails?.passengerName || 'Valued Customer'}<br />
-                                    Payment Method: Card ****
+                                <div className="grid grid-cols-2 gap-8 p-6 sm:p-8">
+                                    <div>
+                                        <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billed to</h4>
+                                        <p className="text-sm font-semibold">{bookingDetails?.passengerName || 'Valued Customer'}</p>
+                                        <p className="text-sm text-slate-500">Payment method: Card ••••</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">From</h4>
+                                        <p className="text-sm font-semibold">TripLy Inc.</p>
+                                        <p className="text-sm text-slate-500">
+                                            123 Tech Park, Cyber City<br />
+                                            Hyderabad, India 500081
+                                        </p>
+                                    </div>
                                 </div>
-                            </div>
-                            <div className="text-right">
-                                <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">From</h3>
-                                <div className="text-slate-900 text-sm font-medium">TripLy Inc.</div>
-                                <div className="text-slate-500 text-sm">
-                                    123 Tech Park, Cyber City<br />
-                                    Hyderabad, India 500081
-                                </div>
-                            </div>
-                        </div>
 
-                        {/* Invoice Items */}
-                        <div className="px-8">
-                            <div className="w-full border-t border-b border-gray-200">
-                                <table className="w-full text-left text-sm">
-                                    <thead>
-                                        <tr>
-                                            <th className="py-3 font-semibold text-slate-700">Description</th>
-                                            <th className="py-3 font-semibold text-slate-700 text-right">Qty</th>
-                                            <th className="py-3 font-semibold text-slate-700 text-right">Price</th>
-                                            <th className="py-3 font-semibold text-slate-700 text-right">Amount</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                        <tr>
-                                            <td className="py-4 text-slate-900">
-                                                <p className="font-medium">Ride Rate</p>
-                                                <p className="text-xs text-slate-500">{ride?.source} to {ride?.destination} ({ride?.distanceKm || 'Standard'} km)</p>
-                                            </td>
-                                            <td className="py-4 text-slate-900 text-right">{bookingDetails?.seats || 1}</td>
-                                            <td className="py-4 text-slate-900 text-right">₹{amount ? (Number(amount) / (bookingDetails?.seats || 1)).toFixed(2) : '0.00'}</td>
-                                            <td className="py-4 text-slate-900 text-right font-medium">₹{amount ? Number(amount).toFixed(2) : '0.00'}</td>
-                                        </tr>
-                                        <tr>
-                                            <td className="py-4 text-slate-900">
-                                                <p className="font-medium">Platform Fee</p>
-                                                <p className="text-xs text-slate-500">Service charge</p>
-                                            </td>
-                                            <td className="py-4 text-slate-900 text-right">1</td>
-                                            <td className="py-4 text-slate-900 text-right">₹0.00</td>
-                                            <td className="py-4 text-slate-900 text-right font-medium">₹0.00</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                                <div className="px-6 sm:px-8">
+                                    <table className="w-full border-y border-slate-200 text-left text-sm">
+                                        <thead>
+                                            <tr className="text-slate-500">
+                                                <th className="py-3 font-medium">Description</th>
+                                                <th className="py-3 text-right font-medium">Qty</th>
+                                                <th className="py-3 text-right font-medium">Price</th>
+                                                <th className="py-3 text-right font-medium">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            <tr>
+                                                <td className="py-4">
+                                                    <p className="font-medium">Ride fare</p>
+                                                    <p className="text-xs text-slate-500">{ride?.source} to {ride?.destination} ({ride?.distanceKm || 'Standard'} km)</p>
+                                                </td>
+                                                <td className="py-4 text-right">{seats}</td>
+                                                <td className="py-4 text-right">₹{perSeat}</td>
+                                                <td className="py-4 text-right font-medium">₹{amountStr}</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="py-4">
+                                                    <p className="font-medium">Platform fee</p>
+                                                    <p className="text-xs text-slate-500">Service charge</p>
+                                                </td>
+                                                <td className="py-4 text-right">1</td>
+                                                <td className="py-4 text-right">₹0.00</td>
+                                                <td className="py-4 text-right font-medium">₹0.00</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
 
-                        {/* Totals */}
-                        <div className="p-8 flex justify-end">
-                            <div className="w-1/2 space-y-3">
-                                <div className="flex justify-between text-sm text-slate-500">
-                                    <span>Subtotal</span>
-                                    <span>₹{amount ? Number(amount).toFixed(2) : '0.00'}</span>
+                                <div className="flex justify-end p-6 sm:p-8">
+                                    <div className="w-1/2 space-y-2.5 text-sm">
+                                        <div className="flex justify-between text-slate-500">
+                                            <span>Subtotal</span>
+                                            <span>₹{amountStr}</span>
+                                        </div>
+                                        <div className="flex justify-between text-slate-500">
+                                            <span>Tax (0%)</span>
+                                            <span>₹0.00</span>
+                                        </div>
+                                        <div className="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold">
+                                            <span>Total</span>
+                                            <span>₹{amountStr}</span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div className="flex justify-between text-sm text-slate-500">
-                                    <span>Tax (0%)</span>
-                                    <span>₹0.00</span>
-                                </div>
-                                <div className="flex justify-between text-lg font-bold text-slate-900 border-t border-gray-200 pt-3">
-                                    <span>Total</span>
-                                    <span>₹{amount ? Number(amount).toFixed(2) : '0.00'}</span>
-                                </div>
-                            </div>
-                        </div>
 
-                        {/* Footer / Stamp */}
-                        <div className="bg-slate-50 p-6 border-t border-gray-100 flex justify-between items-center relative overflow-hidden">
-                            <div className="absolute right-10 top-2 opacity-10 pointer-events-none transform rotate-[-15deg] border-4 border-green-600 text-green-600 font-black text-6xl uppercase px-4 py-2 rounded-lg">
-                                PAID
-                            </div>
-                            <div className="text-xs text-slate-400">
-                                <p>Thank you for riding with TripLy.</p>
-                                <p>For support, contact support@triply.com</p>
-                            </div>
-                            <div className="text-xs text-slate-500 font-mono">
-                                Auth: {transactionId || 'TXN_SUCCESS'}
+                                <div className="relative flex items-center justify-between overflow-hidden border-t border-slate-100 bg-slate-50 p-6">
+                                    <div className="pointer-events-none absolute right-10 top-2 rotate-[-12deg] rounded-lg border-4 border-emerald-600 px-4 py-1 text-5xl font-black uppercase text-emerald-600 opacity-10">
+                                        Paid
+                                    </div>
+                                    <div className="text-xs text-slate-500">
+                                        <p>Thank you for riding with TripLy.</p>
+                                        <p>For support, contact support@triply.com</p>
+                                    </div>
+                                    <div className="font-mono text-xs text-slate-500">Auth: {transactionId || 'TXN_SUCCESS'}</div>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </section>
                 </div>
-            </div>
 
-            <div className="mt-12 flex justify-center space-x-4">
-                <Link to="/">
-                    <Button className="px-8 py-6 text-lg" variant="default">
-                        <Home className="w-5 h-5 mr-2" /> Back to Home
+                <div className="mt-12 flex flex-col justify-center gap-3 sm:flex-row">
+                    <Button asChild size="lg">
+                        <Link to="/">
+                            <Home /> Back to home
+                        </Link>
                     </Button>
-                </Link>
-                <Link to="/history">
-                    <Button className="px-8 py-6 text-lg" variant="secondary">
-                        My Ride History
+                    <Button asChild size="lg" variant="outline">
+                        <Link to="/history">
+                            <Receipt /> Payment history
+                        </Link>
                     </Button>
-                </Link>
+                </div>
             </div>
         </div>
     );

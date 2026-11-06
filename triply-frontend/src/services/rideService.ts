@@ -81,27 +81,27 @@ export const rideService = {
             Object.entries(params).filter(([_, v]) => v != null && v !== '')
         );
         const queryString = new URLSearchParams(cleanParams as any).toString();
-        const response = await axios.get<Ride[]>(`${API_BASE}/search?${queryString}`);
-        return response.data;
+        const response = await axios.get<any>(`${API_BASE}/search?${queryString}`);
+        return response.data.data;
     },
 
     async getMyRides(): Promise<Ride[]> {
-        const response = await axios.get<Ride[]>(`${API_BASE}/my-rides`);
-        return response.data;
+        const response = await axios.get<any>(`${API_BASE}/my-rides`);
+        return response.data.data;
     },
 
     async getAllRides(): Promise<Ride[]> {
-        const response = await axios.get<Ride[]>(API_BASE);
-        return response.data;
+        const response = await axios.get<any>(API_BASE);
+        return response.data.data;
     },
 
     async postRide(rideData: RideRequest): Promise<Ride> {
-        const response = await axios.post<Ride>(`${API_BASE}/post`, rideData);
-        return response.data;
+        const response = await axios.post<any>(`${API_BASE}/post`, rideData);
+        return response.data.data;
     },
 
     async updateRide(id: number, rideData: Partial<RideRequest>): Promise<Ride> {
-        const response = await axios.put<Ride>(`${API_BASE}/${id}`, rideData);
-        return response.data;
+        const response = await axios.put<any>(`${API_BASE}/${id}`, rideData);
+        return response.data.data;
     }
 };

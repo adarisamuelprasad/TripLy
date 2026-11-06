@@ -1,50 +1,61 @@
-import React from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Wallet, CreditCard, Banknote } from "lucide-react";
+import { Wallet, CreditCard, Banknote, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface PaymentMethodSelectorProps {
     selectedMethod: string;
     onSelect: (method: string) => void;
 }
 
-const PaymentMethodSelector = ({ selectedMethod, onSelect }: PaymentMethodSelectorProps) => {
-    const methods = [
-        { id: "CASH", name: "Cash on Delivery", icon: Banknote, description: "Pay the driver directly" },
-        { id: "STRIPE", name: "Stripe (Card)", icon: CreditCard, description: "Pay securely via Stripe" },
-        { id: "NETBANKING", name: "Netbanking", icon: Wallet, description: "Direct bank transfer" },
-    ];
+const methods = [
+    { id: "CASH", name: "Cash", icon: Banknote, description: "Pay the driver directly at pickup" },
+    { id: "STRIPE", name: "Card", icon: CreditCard, description: "Pay securely online via Stripe" },
+    { id: "NETBANKING", name: "Netbanking", icon: Wallet, description: "Direct bank transfer" },
+];
 
-    return (
-        <div className="grid gap-3 py-4">
-            {methods.map((method) => {
-                const Icon = method.icon;
-                const isSelected = selectedMethod === method.id;
-                return (
-                    <Card
-                        key={method.id}
-                        className={`cursor-pointer transition-all hover:border-primary/50 ${isSelected ? "border-2 border-primary bg-primary/5" : "border-border"
-                            }`}
-                        onClick={() => onSelect(method.id)}
+const PaymentMethodSelector = ({ selectedMethod, onSelect }: PaymentMethodSelectorProps) => (
+    <div role="radiogroup" aria-label="Payment method" className="grid gap-3 py-4">
+        {methods.map((method) => {
+            const Icon = method.icon;
+            const isSelected = selectedMethod === method.id;
+            return (
+                <button
+                    key={method.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => onSelect(method.id)}
+                    className={cn(
+                        "flex w-full items-center gap-4 rounded-xl border bg-card p-4 text-left shadow-sm transition-all",
+                        "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15",
+                        isSelected
+                            ? "border-primary ring-1 ring-primary bg-primary/5"
+                            : "border-border hover:border-primary/40 hover:bg-muted/40",
+                    )}
+                >
+                    <div
+                        className={cn(
+                            "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors",
+                            isSelected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                        )}
                     >
-                        <CardContent className="flex items-center gap-4 p-4">
-                            <div className={`rounded-full p-2 ${isSelected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
-                                <Icon className="h-5 w-5" />
-                            </div>
-                            <div className="flex-1 text-left">
-                                <p className="font-semibold text-foreground">{method.name}</p>
-                                <p className="text-xs text-muted-foreground">{method.description}</p>
-                            </div>
-                            {isSelected && (
-                                <div className="h-4 w-4 rounded-full bg-primary flex items-center justify-center">
-                                    <div className="h-1.5 w-1.5 rounded-full bg-white shadow-sm" />
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                );
-            })}
-        </div>
-    );
-};
+                        <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-foreground">{method.name}</p>
+                        <p className="text-xs text-muted-foreground">{method.description}</p>
+                    </div>
+                    <span
+                        className={cn(
+                            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                            isSelected ? "border-primary bg-primary text-primary-foreground" : "border-input",
+                        )}
+                    >
+                        {isSelected && <Check className="h-3 w-3" strokeWidth={3} />}
+                    </span>
+                </button>
+            );
+        })}
+    </div>
+);
 
 export default PaymentMethodSelector;

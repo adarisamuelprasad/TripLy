@@ -1,6 +1,6 @@
 package com.triply.triplybackend.repository;
 
-import com.triply.triplybackend.model.Review;
+import com.triply.triplybackend.entity.Review;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 

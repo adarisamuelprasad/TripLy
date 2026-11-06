@@ -1,9 +1,9 @@
 package com.triply.triplybackend.service;
 
-import com.triply.triplybackend.model.Booking;
-import com.triply.triplybackend.model.Payment;
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.payload.PaymentRequest;
+import com.triply.triplybackend.entity.Booking;
+import com.triply.triplybackend.entity.Payment;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.dto.PaymentRequest;
 import com.triply.triplybackend.repository.BookingRepository;
 import com.triply.triplybackend.repository.PaymentRepository;
 import com.triply.triplybackend.repository.UserRepository;
@@ -75,8 +75,8 @@ public class PaymentService {
         return paymentRepository.findByBooking_Ride_Driver_Id(driverId);
     }
 
-    public com.triply.triplybackend.payload.PaymentReportResponse getPaymentReport(Long userId, String role) {
-        com.triply.triplybackend.payload.PaymentReportResponse report = new com.triply.triplybackend.payload.PaymentReportResponse();
+    public com.triply.triplybackend.dto.PaymentReportResponse getPaymentReport(Long userId, String role) {
+        com.triply.triplybackend.dto.PaymentReportResponse report = new com.triply.triplybackend.dto.PaymentReportResponse();
 
         if ("ROLE_ADMIN".equals(role)) {
             List<Payment> allPayments = paymentRepository.findAll();

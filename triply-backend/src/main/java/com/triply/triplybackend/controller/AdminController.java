@@ -1,10 +1,10 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.model.Ride;
-import com.triply.triplybackend.model.Booking;
-import com.triply.triplybackend.model.ERole;
-import com.triply.triplybackend.payload.requests.AdminUpdateUserRequest;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.entity.Ride;
+import com.triply.triplybackend.entity.Booking;
+import com.triply.triplybackend.entity.ERole;
+import com.triply.triplybackend.dto.requests.AdminUpdateUserRequest;
 import com.triply.triplybackend.repository.UserRepository;
 import com.triply.triplybackend.repository.RideRepository;
 import com.triply.triplybackend.repository.BookingRepository;

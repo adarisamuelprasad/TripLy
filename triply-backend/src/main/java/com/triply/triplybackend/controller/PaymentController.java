@@ -1,7 +1,7 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.Payment;
-import com.triply.triplybackend.payload.PaymentRequest;
+import com.triply.triplybackend.entity.Payment;
+import com.triply.triplybackend.dto.PaymentRequest;
 import com.triply.triplybackend.service.PaymentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;

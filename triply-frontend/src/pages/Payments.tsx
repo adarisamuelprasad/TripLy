@@ -1,18 +1,52 @@
-import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import {
+    Wallet,
+    TrendingUp,
+    CreditCard,
+    ReceiptText,
+    ChevronLeft,
+    Download,
+    FileSpreadsheet,
+    FileText,
+    Search,
+    ArrowRight,
+} from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { paymentService, PaymentReport } from "@/services/paymentService";
 import { bookingService } from "@/services/bookingService";
 import { authService } from "@/services/authService";
-import { Wallet, TrendingUp, CreditCard, ReceiptText, ChevronLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useNavigate } from "react-router-dom";
+import PageHeader from "@/components/common/PageHeader";
+import StatCard from "@/components/common/StatCard";
+import StatusBadge from "@/components/common/StatusBadge";
+import EmptyState from "@/components/common/EmptyState";
+import { ListSkeleton } from "@/components/common/LoadingState";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const money = (n?: number) => `₹${(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const Payments = () => {
     const [report, setReport] = useState<PaymentReport | null>(null);
     const [loading, setLoading] = useState(true);
+    const [query, setQuery] = useState("");
+    const [status, setStatus] = useState("ALL");
     const navigate = useNavigate();
     const role = authService.currentUser?.role;
+    const isAdmin = role === "ROLE_ADMIN";
+    const isDriver = role === "ROLE_DRIVER" || role === "DRIVER";
+    const isPassenger = role === "ROLE_PASSENGER" || !role;
 
     useEffect(() => {
         const fetchReport = async () => {
@@ -29,179 +63,185 @@ const Payments = () => {
         fetchReport();
     }, []);
 
-    if (loading) return <div className="p-8 text-center">Loading reports...</div>;
+    const runExport = async (fn: () => unknown, label: string) => {
+        try {
+            await fn();
+        } catch (error) {
+            console.error(error);
+            toast.error(`Couldn't download ${label}`);
+        }
+    };
+
+    const rows: any[] = (report?.transactions || report?.earningsHistory || report?.bookings) || [];
+
+    const statuses = useMemo(() => Array.from(new Set(rows.map((r) => r.status).filter(Boolean))) as string[], [rows]);
+
+    const filtered = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return rows.filter((p) => {
+            if (status !== "ALL" && p.status !== status) return false;
+            if (!q) return true;
+            return [p.transactionId, p.type, p.booking?.ride?.source, p.booking?.ride?.destination]
+                .filter(Boolean)
+                .some((v) => String(v).toLowerCase().includes(q));
+        });
+    }, [rows, query, status]);
 
     return (
-        <div className="mx-auto max-w-6xl px-4 py-8 animate-fade-in">
-            <div className="mb-6 flex items-center justify-between">
-                <div>
-                    <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="mb-2 -ml-2">
-                        <ChevronLeft className="mr-1 h-4 w-4" /> Back
-                    </Button>
-                    <h1 className="font-display text-3xl font-bold text-foreground">
-                        Payment <span className="gradient-text">Reports</span>
-                    </h1>
-                </div>
-                <div className="flex gap-3 flex-wrap">
-                    <Button
-                        variant="outline"
-                        onClick={() => bookingService.downloadReport()}
-                        className="gap-2 border-primary/20 hover:border-primary/50 hover:bg-primary/5"
-                    >
-                        <ReceiptText className="h-4 w-4 text-primary" />
-                        Booking CSV
-                    </Button>
-                    <Button
-                        variant="outline"
-                        onClick={() => paymentService.downloadReport()}
-                        className="gap-2 border-primary/20 hover:border-primary/50 hover:bg-primary/5"
-                    >
-                        <ReceiptText className="h-4 w-4 text-primary" />
-                        Payment CSV
-                    </Button>
-                    <Button
-                        variant="outline"
-                        onClick={() => bookingService.downloadReportPdf()}
-                        className="gap-2 border-primary/20 hover:border-primary/50 hover:bg-primary/5"
-                    >
-                        <ReceiptText className="h-4 w-4 text-primary" />
-                        Booking PDF
-                    </Button>
-                    <Button
-                        variant="outline"
-                        onClick={() => paymentService.downloadReportPdf()}
-                        className="gap-2 border-primary/20 hover:border-primary/50 hover:bg-primary/5"
-                    >
-                        <ReceiptText className="h-4 w-4 text-primary" />
-                        Payment PDF
-                    </Button>
-                </div>
-            </div>
+        <div className="page-container py-8 sm:py-10 animate-fade-in">
+            <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+                <ChevronLeft className="h-4 w-4" /> Back
+            </button>
 
-            {/* Overview Cards */}
-            <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {role === 'ROLE_ADMIN' && (
+            <PageHeader
+                icon={Wallet}
+                eyebrow="Wallet"
+                title="Wallet & reports"
+                description={
+                    isAdmin
+                        ? "Platform revenue and every transaction across TripLy."
+                        : isDriver
+                            ? "Your balance, lifetime earnings and payout history."
+                            : "What you've spent on rides and your full transaction history."
+                }
+                actions={
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="outline">
+                                <Download /> Export
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuLabel className="text-xs text-muted-foreground">Bookings</DropdownMenuLabel>
+                            <DropdownMenuItem onClick={() => runExport(() => bookingService.downloadReport(), "booking CSV")}>
+                                <FileSpreadsheet className="mr-2 h-4 w-4" /> Booking report (CSV)
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => runExport(() => bookingService.downloadReportPdf(), "booking PDF")}>
+                                <FileText className="mr-2 h-4 w-4" /> Booking report (PDF)
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel className="text-xs text-muted-foreground">Payments</DropdownMenuLabel>
+                            <DropdownMenuItem onClick={() => runExport(() => paymentService.downloadReport(), "payment CSV")}>
+                                <FileSpreadsheet className="mr-2 h-4 w-4" /> Payment report (CSV)
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => runExport(() => paymentService.downloadReportPdf(), "payment PDF")}>
+                                <FileText className="mr-2 h-4 w-4" /> Payment report (PDF)
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                }
+            />
+
+            {/* Overview */}
+            <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {loading ? (
+                    Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-[104px] rounded-xl" />)
+                ) : (
                     <>
-                        <Card glass>
-                            <CardContent className="flex items-center gap-4 p-6">
-                                <div className="rounded-full bg-primary/10 p-3">
-                                    <TrendingUp className="h-6 w-6 text-primary" />
-                                </div>
-                                <div>
-                                    <p className="text-sm text-muted-foreground">Total Revenue</p>
-                                    <p className="text-2xl font-bold">₹{report?.totalRevenue?.toFixed(2) || "0.00"}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card glass>
-                            <CardContent className="flex items-center gap-4 p-6">
-                                <div className="rounded-full bg-secondary/10 p-3">
-                                    <ReceiptText className="h-6 w-6 text-secondary" />
-                                </div>
-                                <div>
-                                    <p className="text-sm text-muted-foreground">Total Transactions</p>
-                                    <p className="text-2xl font-bold">{report?.totalTransactions}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
+                        {isAdmin && (
+                            <>
+                                <StatCard label="Total revenue" value={money(report?.totalRevenue)} icon={TrendingUp} tone="success" />
+                                <StatCard label="Total transactions" value={report?.totalTransactions ?? 0} icon={ReceiptText} tone="primary" />
+                            </>
+                        )}
+                        {isDriver && (
+                            <>
+                                <StatCard label="Wallet balance" value={money(report?.walletBalance)} icon={Wallet} tone="primary" hint="Available for payout" />
+                                <StatCard label="Lifetime earnings" value={money(report?.totalEarnings)} icon={TrendingUp} tone="success" />
+                            </>
+                        )}
+                        {isPassenger && (
+                            <StatCard label="Total spent" value={money(report?.totalSpent)} icon={CreditCard} tone="primary" />
+                        )}
+                        <StatCard label="Records" value={rows.length} icon={ReceiptText} tone="info" hint="In the history below" />
                     </>
-                )}
-
-                {(role === 'ROLE_DRIVER' || role === 'DRIVER') && (
-                    <>
-                        <Card glass>
-                            <CardContent className="flex items-center gap-4 p-6">
-                                <div className="rounded-full bg-accent/10 p-3">
-                                    <Wallet className="h-6 w-6 text-accent" />
-                                </div>
-                                <div>
-                                    <p className="text-sm text-muted-foreground">Wallet Balance</p>
-                                    <p className="text-2xl font-bold">₹{report?.walletBalance?.toFixed(2) || "0.00"}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                        <Card glass>
-                            <CardContent className="flex items-center gap-4 p-6">
-                                <div className="rounded-full bg-primary/10 p-3">
-                                    <TrendingUp className="h-6 w-6 text-primary" />
-                                </div>
-                                <div>
-                                    <p className="text-sm text-muted-foreground">Life-time Earnings</p>
-                                    <p className="text-2xl font-bold">₹{report?.totalEarnings?.toFixed(2) || "0.00"}</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </>
-                )}
-
-                {(role === 'ROLE_PASSENGER' || !role) && (
-                    <Card glass>
-                        <CardContent className="flex items-center gap-4 p-6">
-                            <div className="rounded-full bg-primary/10 p-3">
-                                <CreditCard className="h-6 w-6 text-primary" />
-                            </div>
-                            <div>
-                                <p className="text-sm text-muted-foreground">Total Spent</p>
-                                <p className="text-2xl font-bold">₹{report?.totalSpent?.toFixed(2) || "0.00"}</p>
-                            </div>
-                        </CardContent>
-                    </Card>
                 )}
             </div>
 
-            {/* Transaction Table */}
-            <Card glass>
-                <CardHeader>
-                    <CardTitle className="text-xl">Transaction History</CardTitle>
-                </CardHeader>
-                <CardContent>
+            {/* Transactions */}
+            <div className="surface overflow-hidden">
+                <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <h2 className="font-display text-lg font-bold text-foreground">Transaction history</h2>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <div className="relative sm:w-64">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" className="pl-9" />
+                        </div>
+                        <Select value={status} onValueChange={setStatus}>
+                            <SelectTrigger className="sm:w-40">
+                                <SelectValue placeholder="All statuses" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="ALL">All statuses</SelectItem>
+                                {statuses.map((s) => (
+                                    <SelectItem key={s} value={s}>
+                                        {s.charAt(0) + s.slice(1).toLowerCase()}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                </div>
+
+                {loading ? (
+                    <div className="p-4">
+                        <ListSkeleton rows={4} />
+                    </div>
+                ) : rows.length === 0 ? (
+                    <EmptyState
+                        className="m-4 border-0"
+                        icon={ReceiptText}
+                        title="No transactions yet"
+                        description="Once rides are paid for, every transaction will be listed here."
+                        action={
+                            <Button variant="outline" onClick={() => navigate("/dashboard")}>
+                                Browse rides <ArrowRight />
+                            </Button>
+                        }
+                    />
+                ) : filtered.length === 0 ? (
+                    <EmptyState className="m-4 border-0" icon={Search} title="No matching transactions" description="Try a different search or status filter." />
+                ) : (
                     <Table>
                         <TableHeader>
-                            <TableRow>
-                                <TableHead>Date</TableHead>
-                                <TableHead>Transaction ID</TableHead>
-                                <TableHead>Type</TableHead>
-                                <TableHead>Route</TableHead>
-                                <TableHead>Amount</TableHead>
+                            <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                <TableHead className="pl-4">Date</TableHead>
+                                <TableHead>Transaction</TableHead>
+                                <TableHead className="hidden sm:table-cell">Type</TableHead>
+                                <TableHead className="hidden md:table-cell">Route</TableHead>
                                 <TableHead>Status</TableHead>
+                                <TableHead className="pr-4 text-right">Amount</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {(report?.transactions || report?.earningsHistory || report?.bookings)?.map((payment) => (
+                            {filtered.map((payment) => (
                                 <TableRow key={payment.id}>
-                                    <TableCell className="text-xs">
-                                        {new Date(payment.createdAt).toLocaleString()}
+                                    <TableCell className="whitespace-nowrap pl-4 text-xs text-muted-foreground">
+                                        {new Date(payment.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
                                     </TableCell>
                                     <TableCell className="font-mono text-xs">{payment.transactionId}</TableCell>
-                                    <TableCell>
-                                        <span className="text-xs font-medium uppercase">{(payment.type || "PAYMENT").replace('_', ' ')}</span>
-                                    </TableCell>
-                                    <TableCell className="text-sm">
-                                        {payment.booking?.ride?.source} → {payment.booking?.ride?.destination}
-                                    </TableCell>
-                                    <TableCell className="font-bold">₹{(payment.amount || 0).toFixed(2)}</TableCell>
-                                    <TableCell>
-                                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${payment.status === 'PAID' ? 'bg-green-500/10 text-green-500' :
-                                            payment.status === 'TRANSFERRED' ? 'bg-blue-500/10 text-blue-500' :
-                                                payment.status === 'REFUNDED' ? 'bg-orange-500/10 text-orange-500' :
-                                                    'bg-muted text-muted-foreground'
-                                            }`}>
-                                            {payment.status}
+                                    <TableCell className="hidden sm:table-cell">
+                                        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                            {(payment.type || "PAYMENT").replace(/_/g, " ")}
                                         </span>
                                     </TableCell>
+                                    <TableCell className="hidden text-sm md:table-cell">
+                                        {payment.booking?.ride ? `${payment.booking.ride.source} → ${payment.booking.ride.destination}` : "—"}
+                                    </TableCell>
+                                    <TableCell>
+                                        <StatusBadge status={payment.status} />
+                                    </TableCell>
+                                    <TableCell className="pr-4 text-right font-semibold">{money(payment.amount)}</TableCell>
                                 </TableRow>
                             ))}
-                            {!(report?.transactions || report?.earningsHistory || report?.bookings)?.length && (
-                                <TableRow>
-                                    <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                                        No transactions found.
-                                    </TableCell>
-                                </TableRow>
-                            )}
                         </TableBody>
                     </Table>
-                </CardContent>
-            </Card>
+                )}
+            </div>
         </div>
     );
 };

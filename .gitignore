@@ -15,3 +15,13 @@ TripLy - Milestone-1&2.mp4
 uploads/
 .mvn/wrapper/maven-wrapper.properties
 
+
+# Local-only secrets and large media
+application-local.properties
+*.env
+.env*
+!.env.example
+*.mp4
+*.pptx
+dist/
+*_log*.txt

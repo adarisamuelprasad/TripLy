@@ -14,6 +14,8 @@ export interface Booking {
         phone: string;
     };
     ride: Ride;
+    fareAmount?: number;
+    paymentMethod?: string;
 }
 
 export interface BookingResponse {
@@ -23,10 +25,11 @@ export interface BookingResponse {
 }
 
 export const bookingService = {
-    async bookRide(rideId: number, seatsBooked: number): Promise<Booking> {
+    async bookRide(rideId: number, seatsBooked: number, paymentMethod?: string): Promise<Booking> {
         const response = await axios.post<Booking>(`${API_BASE}/book`, {
             rideId,
-            seatsBooked
+            seatsBooked,
+            paymentMethod
         });
         return response.data;
     },

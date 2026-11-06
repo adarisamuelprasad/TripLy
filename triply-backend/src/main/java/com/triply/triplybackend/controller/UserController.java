@@ -1,7 +1,7 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.payload.requests.UpdatePasswordRequest;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.dto.requests.UpdatePasswordRequest;
 import com.triply.triplybackend.repository.UserRepository;
 import com.triply.triplybackend.security.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,7 +75,7 @@ public class UserController {
 
     @PutMapping("/profile")
     public ResponseEntity<?> updateProfile(
-            @RequestBody com.triply.triplybackend.payload.requests.UpdateProfileRequest req,
+            @RequestBody com.triply.triplybackend.dto.requests.UpdateProfileRequest req,
             HttpServletRequest httpReq) {
         User user = getUserFromToken(httpReq);
         if (user == null)
@@ -100,13 +100,13 @@ public class UserController {
     }
 
     @PostMapping("/vehicles")
-    public ResponseEntity<?> addVehicle(@RequestBody com.triply.triplybackend.payload.requests.VehicleRequest req,
+    public ResponseEntity<?> addVehicle(@RequestBody com.triply.triplybackend.dto.requests.VehicleRequest req,
             HttpServletRequest httpReq) {
         User user = getUserFromToken(httpReq);
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
 
-        com.triply.triplybackend.model.Vehicle v = new com.triply.triplybackend.model.Vehicle();
+        com.triply.triplybackend.entity.Vehicle v = new com.triply.triplybackend.entity.Vehicle();
         v.setModel(req.getModel());
         v.setPlateNumber(req.getPlateNumber());
         v.setCapacity(req.getCapacity());
@@ -128,12 +128,12 @@ public class UserController {
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
 
-        Optional<com.triply.triplybackend.model.Vehicle> vOpt = vehicleRepo.findById(id);
+        Optional<com.triply.triplybackend.entity.Vehicle> vOpt = vehicleRepo.findById(id);
         if (vOpt.isEmpty()) {
             return ResponseEntity.status(404).body("Vehicle not found");
         }
 
-        com.triply.triplybackend.model.Vehicle v = vOpt.get();
+        com.triply.triplybackend.entity.Vehicle v = vOpt.get();
         if (!v.getUser().getId().equals(user.getId())) {
             return ResponseEntity.status(403).body("Not authorized to delete this vehicle");
         }
@@ -144,17 +144,17 @@ public class UserController {
 
     @PutMapping("/vehicles/{id}")
     public ResponseEntity<?> updateVehicle(@PathVariable Long id,
-            @RequestBody com.triply.triplybackend.payload.requests.VehicleRequest req, HttpServletRequest httpReq) {
+            @RequestBody com.triply.triplybackend.dto.requests.VehicleRequest req, HttpServletRequest httpReq) {
         User user = getUserFromToken(httpReq);
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
 
-        Optional<com.triply.triplybackend.model.Vehicle> vOpt = vehicleRepo.findById(id);
+        Optional<com.triply.triplybackend.entity.Vehicle> vOpt = vehicleRepo.findById(id);
         if (vOpt.isEmpty()) {
             return ResponseEntity.status(404).body("Vehicle not found");
         }
 
-        com.triply.triplybackend.model.Vehicle v = vOpt.get();
+        com.triply.triplybackend.entity.Vehicle v = vOpt.get();
         if (!v.getUser().getId().equals(user.getId())) {
             return ResponseEntity.status(403).body("Not authorized to update this vehicle");
         }

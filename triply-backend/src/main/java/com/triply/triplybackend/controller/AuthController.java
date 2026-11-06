@@ -1,13 +1,16 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.*;
+import com.triply.triplybackend.entity.*;
 import com.triply.triplybackend.security.JwtUtil;
 import com.triply.triplybackend.service.UserService;
-import com.triply.triplybackend.payload.requests.*;
-import com.triply.triplybackend.payload.responses.JwtResponse;
+import com.triply.triplybackend.dto.requests.*;
+import com.triply.triplybackend.dto.responses.JwtResponse;
 import com.triply.triplybackend.repository.UserRepository;
+import com.triply.triplybackend.util.ApiResponse;
+import com.triply.triplybackend.exception.ApiException;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -27,10 +30,10 @@ public class AuthController {
     private JwtUtil jwt;
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody RegisterRequest r) {
+    public ResponseEntity<ApiResponse<JwtResponse>> register(@RequestBody RegisterRequest r) {
 
         if (repo.existsByEmail(r.getEmail()))
-            return ResponseEntity.badRequest().body("Email already exists");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Email already exists");
 
         User u = new User();
         u.setEmail(r.getEmail());
@@ -41,12 +44,10 @@ public class AuthController {
         if (r.getRole().equalsIgnoreCase("DRIVER")) {
             u.setRole(ERole.ROLE_DRIVER);
 
-            // Legacy support
             u.setVehicleModel(r.getVehicleModel());
             u.setLicensePlate(r.getLicensePlate());
             u.setCapacity(r.getCapacity());
 
-            // Create new Vehicle entity
             Vehicle v = new Vehicle();
             v.setModel(r.getVehicleModel());
             v.setPlateNumber(r.getLicensePlate());
@@ -54,7 +55,7 @@ public class AuthController {
             v.setAcAvailable(r.getAcAvailable() != null ? r.getAcAvailable() : false);
             v.setSunroofAvailable(r.getSunroofAvailable() != null ? r.getSunroofAvailable() : false);
             v.setImageUrl(r.getImageUrl());
-            v.setUser(u); // Link bi-directionally
+            v.setUser(u); 
 
             u.getVehicles().add(v);
         } else {
@@ -64,36 +65,83 @@ public class AuthController {
         User saved = userService.register(u);
 
         String token = jwt.generateToken(saved.getEmail(), saved.getId(), saved.getRole().name());
+        String refreshToken = jwt.generateRefreshToken(saved.getEmail());
+        
+        // Generate email verification token but just log it for Phase 3 (since Mail is Phase 7)
+        String verifyToken = userService.generateVerificationToken(saved, "EMAIL_VERIFICATION");
+        System.out.println("DEBUG: Verification link -> /api/auth/verify-email?token=" + verifyToken);
 
-        return ResponseEntity.ok(
-                new JwtResponse(token, "Bearer", saved.getId(), saved.getEmail(), saved.getRole().name(),
-                        saved.getName(), saved.getPhone()));
+        return ResponseEntity.ok(ApiResponse.success(
+                new JwtResponse(token, "Bearer", refreshToken, saved.getId(), saved.getEmail(), saved.getRole().name(),
+                        saved.getName(), saved.getPhone()), "User registered successfully"));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest r) {
+    public ResponseEntity<ApiResponse<JwtResponse>> login(@RequestBody LoginRequest r) {
 
-        System.out.println("Login attempt: " + r.getEmail());
-
-        Optional<User> u = repo.findByEmail(r.getEmail());
-        if (u.isEmpty()) {
-            System.out.println("User not found: " + r.getEmail());
-            return ResponseEntity.status(401).body("Invalid credentials");
-        }
+        User user = repo.findByEmail(r.getEmail())
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
 
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        if (!encoder.matches(r.getPassword(), u.get().getPassword())) {
-            System.out.println("Password mismatch for: " + r.getEmail());
-            return ResponseEntity.status(401).body("Invalid credentials");
+        if (!encoder.matches(r.getPassword(), user.getPassword())) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }
 
-        System.out.println("Login success: " + r.getEmail());
+        if (user.getBlocked() != null && user.getBlocked()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Account is blocked");
+        }
 
-        User user = u.get();
         String token = jwt.generateToken(user.getEmail(), user.getId(), user.getRole().name());
+        String refreshToken = jwt.generateRefreshToken(user.getEmail());
 
-        return ResponseEntity.ok(
-                new JwtResponse(token, "Bearer", user.getId(), user.getEmail(), user.getRole().name(), user.getName(),
-                        user.getPhone()));
+        return ResponseEntity.ok(ApiResponse.success(
+                new JwtResponse(token, "Bearer", refreshToken, user.getId(), user.getEmail(), user.getRole().name(), user.getName(),
+                        user.getPhone()), "Login successful"));
     }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<ApiResponse<JwtResponse>> refreshToken(@RequestBody TokenRefreshRequest request) {
+        String requestRefreshToken = request.refreshToken();
+
+        if (jwt.validate(requestRefreshToken)) {
+            String email = jwt.extractUsername(requestRefreshToken);
+            User user = repo.findByEmail(email)
+                    .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
+
+            String token = jwt.generateToken(user.getEmail(), user.getId(), user.getRole().name());
+            String newRefreshToken = jwt.generateRefreshToken(user.getEmail());
+
+            return ResponseEntity.ok(ApiResponse.success(
+                new JwtResponse(token, "Bearer", newRefreshToken, user.getId(), user.getEmail(), user.getRole().name(), user.getName(),
+                        user.getPhone()), "Token refreshed successfully"));
+        }
+        throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
+    }
+
+    @GetMapping("/verify-email")
+    public ResponseEntity<ApiResponse<String>> verifyEmail(@RequestParam String token) {
+        userService.verifyEmail(token);
+        return ResponseEntity.ok(ApiResponse.success(null, "Email verified successfully"));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<String>> forgotPassword(@RequestBody ForgotPasswordRequest request) {
+        User user = repo.findByEmail(request.email())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+                
+        String resetToken = userService.generateVerificationToken(user, "PASSWORD_RESET");
+        System.out.println("DEBUG: Password reset link -> /api/auth/reset-password?token=" + resetToken);
+        
+        return ResponseEntity.ok(ApiResponse.success(null, "Password reset token generated and simulated sent to email"));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<String>> resetPassword(@RequestBody ResetPasswordRequest request) {
+        userService.resetPassword(request.token(), request.newPassword());
+        return ResponseEntity.ok(ApiResponse.success(null, "Password reset successfully"));
+    }
+
+    public record TokenRefreshRequest(String refreshToken) {}
+    public record ForgotPasswordRequest(String email) {}
+    public record ResetPasswordRequest(String token, String newPassword) {}
 }

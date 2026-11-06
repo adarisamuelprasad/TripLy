@@ -2,6 +2,23 @@ import React, { useState } from "react";
 import { useStripe, useElements, CardElement } from "@stripe/react-stripe-js";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { Loader2, Lock } from "lucide-react";
+
+/** Stripe renders inside an iframe, so resolve our theme tokens to concrete colors. */
+const cardStyle = () => {
+    const css = getComputedStyle(document.documentElement);
+    const token = (name: string) => `hsl(${css.getPropertyValue(name).trim().split(" ").join(", ")})`;
+    return {
+        base: {
+            fontSize: "16px",
+            fontFamily: "Inter, system-ui, sans-serif",
+            color: token("--foreground"),
+            iconColor: token("--muted-foreground"),
+            "::placeholder": { color: token("--muted-foreground") },
+        },
+        invalid: { color: token("--destructive"), iconColor: token("--destructive") },
+    };
+};
 
 interface StripePaymentFormProps {
     clientSecret: string;
@@ -64,34 +81,24 @@ const StripePaymentForm = ({ clientSecret, onSuccess, onCancel, amount }: Stripe
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4 py-4">
-            <div className="rounded-md border p-4 bg-muted/20">
-                <label className="text-sm font-medium mb-2 block">Card Details</label>
-                <CardElement
-                    options={{
-                        style: {
-                            base: {
-                                fontSize: "16px",
-                                color: "#424770",
-                                "::placeholder": {
-                                    color: "#aab7c4",
-                                },
-                            },
-                            invalid: {
-                                color: "#9e2146",
-                            },
-                        },
-                    }}
-                />
+        <form onSubmit={handleSubmit} className="space-y-5 py-4">
+            <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">Card details</label>
+                <div className="rounded-lg border border-input bg-card px-3 py-3.5 shadow-sm transition-colors focus-within:border-primary focus-within:ring-4 focus-within:ring-ring/15">
+                    <CardElement options={{ style: cardStyle() }} />
+                </div>
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Lock className="h-3 w-3" /> Card details are sent directly to Stripe and never touch our servers.
+                </p>
             </div>
-            <div className="flex justify-between items-center text-sm">
-                <span className="text-muted-foreground">Amount to pay:</span>
-                <span className="font-bold text-lg">₹{amount.toFixed(2)}</span>
+            <div className="flex items-center justify-between rounded-lg bg-muted/60 px-4 py-3 text-sm">
+                <span className="text-muted-foreground">Amount to pay</span>
+                <span className="font-display text-lg font-bold text-foreground">₹{amount.toFixed(2)}</span>
             </div>
-            <div className="flex gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
                 <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     className="flex-1"
                     onClick={onCancel}
                     disabled={isProcessing}
@@ -100,11 +107,18 @@ const StripePaymentForm = ({ clientSecret, onSuccess, onCancel, amount }: Stripe
                 </Button>
                 <Button
                     type="submit"
-                    variant="gradient"
                     className="flex-1"
                     disabled={!stripe || isProcessing}
                 >
-                    {isProcessing ? "Processing..." : `Pay ₹${amount}`}
+                    {isProcessing ? (
+                        <>
+                            <Loader2 className="animate-spin" /> Processing…
+                        </>
+                    ) : (
+                        <>
+                            <Lock /> Pay ₹{amount.toFixed(2)}
+                        </>
+                    )}
                 </Button>
             </div>
         </form>

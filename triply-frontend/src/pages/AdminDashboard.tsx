@@ -1,24 +1,85 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+    Users,
+    Car,
+    Calendar,
+    Trash2,
+    BadgeCheck,
+    Ban,
+    Star,
+    Wallet,
+    MoreHorizontal,
+    Pencil,
+    RefreshCw,
+    Search,
+    ShieldCheck,
+    LayoutDashboard,
+    BarChart3,
+    UserCheck,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Users, Car, Calendar, Shield, Trash2, CheckCircle, XCircle, Ban, Star, Wallet } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { authService } from "@/services/authService";
 import { adminService, User } from "@/services/adminService";
 import { Ride } from "@/services/rideService";
 import { Booking } from "@/services/bookingService";
-import { toast } from "sonner";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import PageHeader from "@/components/common/PageHeader";
+import StatCard from "@/components/common/StatCard";
+import StatusBadge from "@/components/common/StatusBadge";
+import EmptyState from "@/components/common/EmptyState";
+import AnalyticsTab from "@/components/admin/AnalyticsTab";
+import { cn } from "@/lib/utils";
+
+type PendingAction = { kind: "block" | "delete"; user: User } | null;
+
+const roleMeta: Record<string, { label: string; variant: "danger" | "brand" | "muted" }> = {
+    ROLE_ADMIN: { label: "Admin", variant: "danger" },
+    ROLE_DRIVER: { label: "Driver", variant: "brand" },
+    ROLE_PASSENGER: { label: "Passenger", variant: "muted" },
+};
+
+const initials = (name?: string) =>
+    (name || "?")
+        .split(" ")
+        .map((p) => p[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase();
+
+const SearchBox = ({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) => (
+    <div className="relative w-full sm:w-72">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="pl-9" />
+    </div>
+);
 
 const AdminDashboard = () => {
     const navigate = useNavigate();
@@ -26,9 +87,18 @@ const AdminDashboard = () => {
     const [rides, setRides] = useState<Ride[]>([]);
     const [bookings, setBookings] = useState<Booking[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
     const [editingUser, setEditingUser] = useState<User | null>(null);
+    const [savingUser, setSavingUser] = useState(false);
+    const [pendingAction, setPendingAction] = useState<PendingAction>(null);
     const [activeTab, setActiveTab] = useState("users");
+
+    const [userFilter, setUserFilter] = useState("ALL");
+    const [userQuery, setUserQuery] = useState("");
+    const [rideQuery, setRideQuery] = useState("");
+    const [bookingQuery, setBookingQuery] = useState("");
+    const [bookingStatus, setBookingStatus] = useState("ALL");
 
     useEffect(() => {
         // Check if user is admin
@@ -49,11 +119,11 @@ const AdminDashboard = () => {
 
     const fetchData = async () => {
         try {
-            setIsLoading(true);
+            setIsRefreshing(true);
             const [usersData, ridesData, bookingsData] = await Promise.all([
                 adminService.getAllUsers(),
                 adminService.getAllRides(),
-                adminService.getAllBookings()
+                adminService.getAllBookings(),
             ]);
             setUsers(usersData);
             setRides(ridesData);
@@ -63,6 +133,7 @@ const AdminDashboard = () => {
             toast.error("Failed to load dashboard data");
         } finally {
             setIsLoading(false);
+            setIsRefreshing(false);
         }
     };
 
@@ -70,6 +141,7 @@ const AdminDashboard = () => {
         e.preventDefault();
         if (!editingUser) return;
 
+        setSavingUser(true);
         try {
             // Construct payload from form (using name/value from form elements)
             const target = e.target as typeof e.target & {
@@ -87,7 +159,7 @@ const AdminDashboard = () => {
                 role: target.role.value,
                 vehicleModel: target.vehicleModel?.value,
                 licensePlate: target.licensePlate?.value,
-                capacity: target.capacity?.value ? parseInt(target.capacity.value) : undefined
+                capacity: target.capacity?.value ? parseInt(target.capacity.value) : undefined,
             });
 
             toast.success("User updated successfully");
@@ -95,6 +167,8 @@ const AdminDashboard = () => {
             fetchData();
         } catch (error) {
             toast.error("Failed to update user");
+        } finally {
+            setSavingUser(false);
         }
     };
 
@@ -110,7 +184,6 @@ const AdminDashboard = () => {
 
     const handleBlockUser = async (user: User) => {
         const action = user.blocked ? "unblock" : "block";
-        if (!confirm(`Are you sure you want to ${action} this user?`)) return;
         try {
             await adminService.blockUser(user.id, !user.blocked);
             toast.success(`User ${action}ed successfully`);
@@ -121,7 +194,6 @@ const AdminDashboard = () => {
     };
 
     const handleDeleteUser = async (userId: number) => {
-        if (!confirm("Are you sure you want to delete this user?")) return;
         try {
             await adminService.deleteUser(userId);
             toast.success("User deleted successfully");
@@ -131,304 +203,341 @@ const AdminDashboard = () => {
         }
     };
 
-    const [userFilter, setUserFilter] = useState('ALL');
+    const confirmPendingAction = () => {
+        if (!pendingAction) return;
+        if (pendingAction.kind === "block") handleBlockUser(pendingAction.user);
+        else handleDeleteUser(pendingAction.user.id);
+        setPendingAction(null);
+    };
 
     const totalRevenue = bookings
-        .filter(b => b.status === 'CONFIRMED')
+        .filter((b) => b.status === "CONFIRMED")
         .reduce((acc, b) => {
             const fare = (b.ride as any)?.farePerSeat || 0;
-            return acc + (b.seatsBooked * fare);
+            return acc + b.seatsBooked * fare;
         }, 0);
 
-    const filteredUsers = users.filter(user => {
-        if (userFilter === 'ALL') return true;
-        return user.role === userFilter;
-    });
+    const filteredUsers = useMemo(() => {
+        const q = userQuery.trim().toLowerCase();
+        return users.filter((user) => {
+            if (userFilter !== "ALL" && user.role !== userFilter) return false;
+            if (!q) return true;
+            return [user.name, user.email, user.phone, String(user.id)].some((v) => v?.toLowerCase().includes(q));
+        });
+    }, [users, userFilter, userQuery]);
+
+    const filteredRides = useMemo(() => {
+        const q = rideQuery.trim().toLowerCase();
+        if (!q) return rides;
+        return rides.filter((r) =>
+            [r.source, r.destination, r.driver?.name, String(r.id)].some((v) => v?.toLowerCase().includes(q)),
+        );
+    }, [rides, rideQuery]);
+
+    const bookingStatuses = useMemo(
+        () => Array.from(new Set(bookings.map((b) => b.status).filter(Boolean))),
+        [bookings],
+    );
+
+    const filteredBookings = useMemo(() => {
+        const q = bookingQuery.trim().toLowerCase();
+        return bookings.filter((b) => {
+            if (bookingStatus !== "ALL" && b.status !== bookingStatus) return false;
+            if (!q) return true;
+            return [b.passenger?.name, b.ride?.source, b.ride?.destination, String(b.id)].some((v) =>
+                v?.toLowerCase().includes(q),
+            );
+        });
+    }, [bookings, bookingQuery, bookingStatus]);
+
+    const pendingDrivers = users.filter((u) => u.role === "ROLE_DRIVER" && !u.driverVerified).length;
 
     const stats = [
-        {
-            title: "Total Revenue",
-            value: `₹${totalRevenue.toLocaleString()}`,
-            icon: Wallet, // Make sure to import Wallet
-            color: "text-green-600"
-        },
-        {
-            title: "Total Users",
-            value: users.length.toString(),
-            icon: Users,
-            color: "text-primary"
-        },
-        {
-            title: "Active Rides",
-            value: rides.length.toString(),
-            icon: Car,
-            color: "text-secondary"
-        },
-        {
-            title: "Total Bookings",
-            value: bookings.length.toString(),
-            icon: Calendar,
-            color: "text-accent"
-        },
+        { title: "Total revenue", value: `₹${totalRevenue.toLocaleString("en-IN")}`, icon: Wallet, tone: "success" as const, hint: "From confirmed bookings" },
+        { title: "Total users", value: users.length.toLocaleString(), icon: Users, tone: "primary" as const, hint: pendingDrivers ? `${pendingDrivers} driver${pendingDrivers > 1 ? "s" : ""} awaiting verification` : "All drivers verified" },
+        { title: "Rides", value: rides.length.toLocaleString(), icon: Car, tone: "info" as const, hint: "Posted on the platform" },
+        { title: "Bookings", value: bookings.length.toLocaleString(), icon: Calendar, tone: "secondary" as const, hint: `${bookings.filter((b) => b.status === "PENDING").length} pending` },
     ];
 
-    if (isLoading) {
-        return <div className="flex h-screen items-center justify-center">Loading dashboard...</div>;
-    }
+    const tabCount = (n: number) => (
+        <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground group-data-[state=active]:bg-primary/10 group-data-[state=active]:text-primary">
+            {n}
+        </span>
+    );
 
     return (
-        <div className="mx-auto max-w-7xl px-4 py-8">
-            {/* ... Header ... */}
-            <div className="mb-8">
-                <h1 className="font-display text-3xl font-bold text-foreground">
-                    Admin <span className="gradient-text">Dashboard</span>
-                </h1>
-                <p className="mt-2 text-muted-foreground">
-                    Manage users, rides, and bookings dynamically.
-                </p>
-                <div className="mt-4 flex gap-2">
-                    <Button variant="outline" size="sm" onClick={fetchData}>
-                        Refresh Data
+        <div className="page-container py-8 sm:py-10">
+            <PageHeader
+                icon={LayoutDashboard}
+                eyebrow="Admin console"
+                title="Platform overview"
+                description="Manage users, monitor rides and bookings, and track platform health."
+                actions={
+                    <Button variant="outline" onClick={fetchData} disabled={isRefreshing}>
+                        <RefreshCw className={cn(isRefreshing && "animate-spin")} /> Refresh
                     </Button>
-                </div>
+                }
+            />
+
+            {/* KPI row */}
+            <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {isLoading
+                    ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[120px] rounded-xl" />)
+                    : stats.map((stat) => (
+                        <StatCard key={stat.title} label={stat.title} value={stat.value} icon={stat.icon} tone={stat.tone} hint={stat.hint} />
+                    ))}
             </div>
 
-            {/* ... Stats Grid ... */}
-            <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {stats.map((stat, index) => (
-                    <Card key={stat.title} glass className="animate-fade-in" style={{ animationDelay: `${index * 0.1}s` }}>
-                        <CardContent className="p-6">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-sm text-muted-foreground">{stat.title}</p>
-                                    <p className="mt-2 font-display text-3xl font-bold text-foreground">{stat.value}</p>
-                                </div>
-                                <div className={`rounded-xl bg-muted/50 p-3 ${stat.color}`}>
-                                    <stat.icon className="h-6 w-6" />
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
-
-            {/* Edit User Modal */}
-            {editingUser && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
-                    <Card className="w-full max-w-md bg-background shadow-xl">
-                        <CardHeader>
-                            <CardTitle>Edit User</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <form onSubmit={handleUpdateUser} className="space-y-4">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium">Name</label>
-                                    <Input name="name" defaultValue={editingUser.name} required />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium">Phone</label>
-                                    <Input name="phone" defaultValue={editingUser.phone} />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium">Role</label>
-                                    <select
-                                        name="role"
-                                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                                        defaultValue={editingUser.role}
-                                    >
-                                        <option value="ROLE_PASSENGER">PASSENGER</option>
-                                        <option value="ROLE_DRIVER">DRIVER</option>
-                                        <option value="ROLE_ADMIN">ADMIN</option>
-                                    </select>
-                                </div>
-
-                                {editingUser.role === 'ROLE_DRIVER' && (
-                                    <>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-medium">Vehicle Model</label>
-                                            <Input name="vehicleModel" defaultValue={editingUser.vehicleModel} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-medium">License Plate</label>
-                                            <Input name="licensePlate" defaultValue={editingUser.licensePlate} />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-sm font-medium">Capacity</label>
-                                            <Input name="capacity" type="number" defaultValue={editingUser.capacity} />
-                                        </div>
-                                    </>
-                                )}
-
-                                <div className="flex justify-end gap-2 pt-4">
-                                    <Button type="button" variant="ghost" onClick={() => setEditingUser(null)}>Cancel</Button>
-                                    <Button type="submit">Save Changes</Button>
-                                </div>
-                            </form>
-                        </CardContent>
-                    </Card>
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+                <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                    <TabsList className="h-auto w-max gap-1 p-1">
+                        <TabsTrigger value="users" className="group gap-1.5 px-3 py-2">
+                            <Users className="h-4 w-4" /> Users {tabCount(users.length)}
+                        </TabsTrigger>
+                        <TabsTrigger value="rides" className="group gap-1.5 px-3 py-2">
+                            <Car className="h-4 w-4" /> Rides {tabCount(rides.length)}
+                        </TabsTrigger>
+                        <TabsTrigger value="bookings" className="group gap-1.5 px-3 py-2">
+                            <Calendar className="h-4 w-4" /> Bookings {tabCount(bookings.length)}
+                        </TabsTrigger>
+                        <TabsTrigger value="analytics" className="gap-1.5 px-3 py-2">
+                            <BarChart3 className="h-4 w-4" /> Analytics
+                        </TabsTrigger>
+                    </TabsList>
                 </div>
-            )}
 
-            <Tabs defaultValue="users" value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                <TabsList className="w-full justify-start">
-                    <TabsTrigger value="users">User Management</TabsTrigger>
-                    <TabsTrigger value="rides">Ride Management</TabsTrigger>
-                    <TabsTrigger value="bookings">Booking Management</TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="users" className="space-y-4">
-                    <Card glass>
-                        <CardHeader>
-                            <div className="flex justify-between items-center">
-                                <CardTitle>All Users</CardTitle>
-                                <select
-                                    className="h-9 w-[150px] rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                    value={userFilter}
-                                    onChange={(e) => setUserFilter(e.target.value)}
-                                >
-                                    <option value="ALL">All Roles</option>
-                                    <option value="ROLE_PASSENGER">Passengers</option>
-                                    <option value="ROLE_DRIVER">Drivers</option>
-                                    <option value="ROLE_ADMIN">Admins</option>
-                                </select>
+                {/* Users */}
+                <TabsContent value="users" className="mt-0">
+                    <div className="surface overflow-hidden">
+                        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <SearchBox value={userQuery} onChange={setUserQuery} placeholder="Search name, email or phone" />
+                            <Select value={userFilter} onValueChange={setUserFilter}>
+                                <SelectTrigger className="sm:w-44">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All roles</SelectItem>
+                                    <SelectItem value="ROLE_PASSENGER">Passengers</SelectItem>
+                                    <SelectItem value="ROLE_DRIVER">Drivers</SelectItem>
+                                    <SelectItem value="ROLE_ADMIN">Admins</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        {isLoading ? (
+                            <div className="space-y-3 p-4">
+                                {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
                             </div>
-                        </CardHeader>
-                        <CardContent>
+                        ) : filteredUsers.length === 0 ? (
+                            <EmptyState className="m-4 border-0" icon={Users} title="No users found" description="Try a different search or role filter." />
+                        ) : (
                             <Table>
                                 <TableHeader>
-                                    <TableRow>
-                                        <TableHead>ID</TableHead>
-                                        <TableHead>Name</TableHead>
-                                        <TableHead>Email</TableHead>
+                                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                        <TableHead className="pl-4">User</TableHead>
+                                        <TableHead className="hidden md:table-cell">Phone</TableHead>
                                         <TableHead>Role</TableHead>
-                                        <TableHead>Status</TableHead>
-                                        <TableHead>Actions</TableHead>
+                                        <TableHead className="hidden sm:table-cell">Status</TableHead>
+                                        <TableHead className="w-12 pr-4 text-right">
+                                            <span className="sr-only">Actions</span>
+                                        </TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {filteredUsers.map((user) => (
-                                        <TableRow key={user.id}>
-                                            <TableCell>{user.id}</TableCell>
-                                            <TableCell className="font-medium">{user.name}</TableCell>
-                                            <TableCell>{user.email}</TableCell>
-                                            <TableCell>
-                                                <Badge variant={user.role === 'ROLE_ADMIN' ? 'destructive' : user.role === 'ROLE_DRIVER' ? 'default' : 'secondary'}>
-                                                    {user.role}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell>
-                                                {user.role === 'ROLE_DRIVER' && (
-                                                    user.driverVerified ?
-                                                        <Badge variant="outline" className="text-green-600 border-green-600">Verified</Badge> :
-                                                        <Badge variant="outline" className="text-yellow-600 border-yellow-600">Unverified</Badge>
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex gap-2">
-                                                    {user.role === 'ROLE_DRIVER' && !user.driverVerified && (
-                                                        <Button size="icon" variant="ghost" title="Verify Driver" onClick={() => handleVerifyDriver(user.id)}>
-                                                            <CheckCircle className="h-4 w-4 text-green-500" />
-                                                        </Button>
-                                                    )}
-                                                    <Button size="icon" variant="ghost" title="Edit User" onClick={() => setEditingUser(user)}>
-                                                        <Users className="h-4 w-4 text-primary" /> {/* Reusing Users icon as edit icon to save import */}
-                                                    </Button>
-                                                    <Button size="icon" variant="ghost" title={user.blocked ? "Unblock User" : "Block User"} onClick={() => handleBlockUser(user)}>
-                                                        <Ban className={`h-4 w-4 ${user.blocked ? "text-green-500" : "text-orange-500"}`} />
-                                                    </Button>
-                                                    <Button size="icon" variant="ghost" title="Delete User" onClick={() => handleDeleteUser(user.id)}>
-                                                        <Trash2 className="h-4 w-4 text-red-500" />
-                                                    </Button>
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
+                                    {filteredUsers.map((user) => {
+                                        const meta = roleMeta[user.role] ?? { label: user.role, variant: "muted" as const };
+                                        const isDriver = user.role === "ROLE_DRIVER";
+                                        return (
+                                            <TableRow key={user.id} className={cn(user.blocked && "opacity-60")}>
+                                                <TableCell className="pl-4">
+                                                    <div className="flex items-center gap-3">
+                                                        <Avatar className="h-9 w-9">
+                                                            <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                                                                {initials(user.name)}
+                                                            </AvatarFallback>
+                                                        </Avatar>
+                                                        <div className="min-w-0">
+                                                            <p className="truncate font-medium text-foreground">{user.name}</p>
+                                                            <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{user.phone || "—"}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant={meta.variant}>{meta.label}</Badge>
+                                                </TableCell>
+                                                <TableCell className="hidden sm:table-cell">
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {user.blocked && <Badge variant="danger">Blocked</Badge>}
+                                                        {isDriver &&
+                                                            (user.driverVerified ? (
+                                                                <Badge variant="success">
+                                                                    <BadgeCheck className="h-3 w-3" /> Verified
+                                                                </Badge>
+                                                            ) : (
+                                                                <Badge variant="warning">Unverified</Badge>
+                                                            ))}
+                                                        {!user.blocked && !isDriver && <Badge variant="muted">Active</Badge>}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="pr-4 text-right">
+                                                    <DropdownMenu>
+                                                        <DropdownMenuTrigger asChild>
+                                                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Actions for ${user.name}`}>
+                                                                <MoreHorizontal />
+                                                            </Button>
+                                                        </DropdownMenuTrigger>
+                                                        <DropdownMenuContent align="end" className="w-48">
+                                                            <DropdownMenuLabel className="truncate text-xs text-muted-foreground">#{user.id} · {user.name}</DropdownMenuLabel>
+                                                            <DropdownMenuSeparator />
+                                                            {isDriver && !user.driverVerified && (
+                                                                <DropdownMenuItem onClick={() => handleVerifyDriver(user.id)}>
+                                                                    <UserCheck className="mr-2 h-4 w-4 text-success" /> Verify driver
+                                                                </DropdownMenuItem>
+                                                            )}
+                                                            <DropdownMenuItem onClick={() => setEditingUser(user)}>
+                                                                <Pencil className="mr-2 h-4 w-4" /> Edit details
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={() => setPendingAction({ kind: "block", user })}>
+                                                                {user.blocked ? (
+                                                                    <>
+                                                                        <ShieldCheck className="mr-2 h-4 w-4" /> Unblock user
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <Ban className="mr-2 h-4 w-4" /> Block user
+                                                                    </>
+                                                                )}
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuSeparator />
+                                                            <DropdownMenuItem
+                                                                onClick={() => setPendingAction({ kind: "delete", user })}
+                                                                className="text-destructive focus:text-destructive"
+                                                            >
+                                                                <Trash2 className="mr-2 h-4 w-4" /> Delete user
+                                                            </DropdownMenuItem>
+                                                        </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
                                 </TableBody>
                             </Table>
-                        </CardContent>
-                    </Card>
+                        )}
+                    </div>
                 </TabsContent>
-                {/* (Keep other tabs) */}
 
-                <TabsContent value="rides" className="space-y-4">
-                    <Card glass>
-                        <CardHeader>
-                            <CardTitle>All Rides</CardTitle>
-                        </CardHeader>
-                        <CardContent>
+                {/* Rides */}
+                <TabsContent value="rides" className="mt-0">
+                    <div className="surface overflow-hidden">
+                        <div className="border-b border-border p-4">
+                            <SearchBox value={rideQuery} onChange={setRideQuery} placeholder="Search city, driver or ride ID" />
+                        </div>
+                        {isLoading ? (
+                            <div className="space-y-3 p-4">
+                                {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+                            </div>
+                        ) : filteredRides.length === 0 ? (
+                            <EmptyState className="m-4 border-0" icon={Car} title="No rides found" description={rides.length ? "Try a different search." : "No rides have been posted yet."} />
+                        ) : (
                             <Table>
                                 <TableHeader>
-                                    <TableRow>
-                                        <TableHead>ID</TableHead>
-                                        <TableHead>Driver</TableHead>
-                                        <TableHead>Source</TableHead>
-                                        <TableHead>Destination</TableHead>
-                                        <TableHead>Date</TableHead>
-                                        <TableHead>Fare</TableHead>
-                                        <TableHead>Seats</TableHead>
+                                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                        <TableHead className="pl-4">Route</TableHead>
+                                        <TableHead className="hidden md:table-cell">Driver</TableHead>
+                                        <TableHead className="hidden sm:table-cell">Departure</TableHead>
+                                        <TableHead className="text-right">Fare</TableHead>
+                                        <TableHead className="pr-4 text-right">Seats left</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {rides.map((ride) => (
+                                    {filteredRides.map((ride) => (
                                         <TableRow key={ride.id}>
-                                            <TableCell>{ride.id}</TableCell>
-                                            <TableCell>{ride.driver?.name || 'Unknown'}</TableCell>
-                                            <TableCell>{ride.source}</TableCell>
-                                            <TableCell>{ride.destination}</TableCell>
-                                            <TableCell>{new Date(ride.departureTime).toLocaleString()}</TableCell>
-                                            <TableCell>₹{ride.farePerSeat}</TableCell>
-                                            <TableCell>{ride.availableSeats}</TableCell>
+                                            <TableCell className="pl-4">
+                                                <p className="font-medium text-foreground">
+                                                    {ride.source} <span className="text-muted-foreground">→</span> {ride.destination}
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">Ride #{ride.id}</p>
+                                            </TableCell>
+                                            <TableCell className="hidden text-sm md:table-cell">{ride.driver?.name || "Unknown"}</TableCell>
+                                            <TableCell className="hidden whitespace-nowrap text-sm text-muted-foreground sm:table-cell">
+                                                {new Date(ride.departureTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+                                            </TableCell>
+                                            <TableCell className="text-right font-semibold">₹{ride.farePerSeat}</TableCell>
+                                            <TableCell className="pr-4 text-right">
+                                                <Badge variant={ride.availableSeats > 0 ? "muted" : "danger"}>{ride.availableSeats}</Badge>
+                                            </TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
                             </Table>
-                        </CardContent>
-                    </Card>
+                        )}
+                    </div>
                 </TabsContent>
 
-                <TabsContent value="bookings" className="space-y-4">
-                    <Card glass>
-                        <CardHeader>
-                            <CardTitle>All Bookings</CardTitle>
-                        </CardHeader>
-                        <CardContent>
+                {/* Bookings */}
+                <TabsContent value="bookings" className="mt-0">
+                    <div className="surface overflow-hidden">
+                        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <SearchBox value={bookingQuery} onChange={setBookingQuery} placeholder="Search passenger, city or booking ID" />
+                            <Select value={bookingStatus} onValueChange={setBookingStatus}>
+                                <SelectTrigger className="sm:w-44">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All statuses</SelectItem>
+                                    {bookingStatuses.map((s) => (
+                                        <SelectItem key={s} value={s}>
+                                            {s.charAt(0) + s.slice(1).toLowerCase()}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        {isLoading ? (
+                            <div className="space-y-3 p-4">
+                                {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+                            </div>
+                        ) : filteredBookings.length === 0 ? (
+                            <EmptyState className="m-4 border-0" icon={Calendar} title="No bookings found" description={bookings.length ? "Try a different search or status." : "No bookings have been made yet."} />
+                        ) : (
                             <Table>
                                 <TableHeader>
-                                    <TableRow>
-                                        <TableHead>ID</TableHead>
-                                        <TableHead>Passenger</TableHead>
-                                        <TableHead>Ride</TableHead>
-                                        <TableHead>Seats</TableHead>
+                                    <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                        <TableHead className="pl-4">Passenger</TableHead>
+                                        <TableHead className="hidden md:table-cell">Ride</TableHead>
+                                        <TableHead className="text-center">Seats</TableHead>
                                         <TableHead>Status</TableHead>
-                                        <TableHead>Rating</TableHead>
+                                        <TableHead className="pr-4 text-right">Rating</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {bookings.map((booking) => {
+                                    {filteredBookings.map((booking) => {
                                         // Find review for this booking (passenger + ride)
-                                        // Using simple property access assuming ride is populated with reviews
                                         const rideReviews = (booking.ride as any)?.reviews || [];
                                         const userReview = rideReviews.find((r: any) => r.reviewer?.id === booking.passenger?.id);
 
                                         return (
                                             <TableRow key={booking.id}>
-                                                <TableCell>{booking.id}</TableCell>
-                                                <TableCell>{booking.passenger?.name || 'Unknown'}</TableCell>
-                                                <TableCell>{booking.ride ? `${booking.ride.source} -> ${booking.ride.destination}` : 'Unknown'}</TableCell>
-                                                <TableCell>{booking.seatsBooked}</TableCell>
-                                                <TableCell>
-                                                    <Badge variant={booking.status === 'CONFIRMED' ? 'default' : 'secondary'}>
-                                                        {booking.status}
-                                                    </Badge>
+                                                <TableCell className="pl-4">
+                                                    <p className="font-medium text-foreground">{booking.passenger?.name || "Unknown"}</p>
+                                                    <p className="text-xs text-muted-foreground">Booking #{booking.id}</p>
                                                 </TableCell>
+                                                <TableCell className="hidden text-sm md:table-cell">
+                                                    {booking.ride ? `${booking.ride.source} → ${booking.ride.destination}` : "Unknown"}
+                                                </TableCell>
+                                                <TableCell className="text-center">{booking.seatsBooked}</TableCell>
                                                 <TableCell>
+                                                    <StatusBadge status={booking.status} />
+                                                </TableCell>
+                                                <TableCell className="pr-4 text-right">
                                                     {userReview ? (
-                                                        <div className="flex items-center gap-1 text-yellow-600 font-medium">
-                                                            <span>{userReview.rating}</span>
-                                                            <Star className="h-3 w-3 fill-current" />
-                                                        </div>
+                                                        <span className="inline-flex items-center gap-1 font-medium text-warning">
+                                                            {userReview.rating}
+                                                            <Star className="h-3.5 w-3.5 fill-current" />
+                                                        </span>
                                                     ) : (
-                                                        <span className="text-muted-foreground text-xs">-</span>
+                                                        <span className="text-xs text-muted-foreground">—</span>
                                                     )}
                                                 </TableCell>
                                             </TableRow>
@@ -436,10 +545,112 @@ const AdminDashboard = () => {
                                     })}
                                 </TableBody>
                             </Table>
-                        </CardContent>
-                    </Card>
+                        )}
+                    </div>
+                </TabsContent>
+
+                <TabsContent value="analytics" className="mt-0">
+                    <AnalyticsTab users={users} rides={rides} bookings={bookings} />
                 </TabsContent>
             </Tabs>
+
+            {/* Edit user */}
+            <Dialog open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Edit user</DialogTitle>
+                        <DialogDescription>Update profile details for {editingUser?.email}.</DialogDescription>
+                    </DialogHeader>
+                    {editingUser && (
+                        <form onSubmit={handleUpdateUser} className="space-y-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="edit-name">Name</Label>
+                                <Input id="edit-name" name="name" defaultValue={editingUser.name} required />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="edit-phone">Phone</Label>
+                                <Input id="edit-phone" name="phone" defaultValue={editingUser.phone} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="edit-role">Role</Label>
+                                <select
+                                    id="edit-role"
+                                    name="role"
+                                    className="flex h-10 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground shadow-sm focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15"
+                                    defaultValue={editingUser.role}
+                                >
+                                    <option value="ROLE_PASSENGER">Passenger</option>
+                                    <option value="ROLE_DRIVER">Driver</option>
+                                    <option value="ROLE_ADMIN">Admin</option>
+                                </select>
+                            </div>
+
+                            {editingUser.role === "ROLE_DRIVER" && (
+                                <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vehicle</p>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="edit-model">Vehicle model</Label>
+                                        <Input id="edit-model" name="vehicleModel" defaultValue={editingUser.vehicleModel} />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="edit-plate">License plate</Label>
+                                            <Input id="edit-plate" name="licensePlate" defaultValue={editingUser.licensePlate} />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="edit-capacity">Capacity</Label>
+                                            <Input id="edit-capacity" name="capacity" type="number" min={1} defaultValue={editingUser.capacity} />
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            <DialogFooter className="gap-2 pt-2">
+                                <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={savingUser}>
+                                    {savingUser ? "Saving…" : "Save changes"}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {/* Block / delete confirmation */}
+            <AlertDialog open={!!pendingAction} onOpenChange={(open) => !open && setPendingAction(null)}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {pendingAction?.kind === "delete"
+                                ? `Delete ${pendingAction.user.name}?`
+                                : pendingAction?.user.blocked
+                                    ? `Unblock ${pendingAction?.user.name}?`
+                                    : `Block ${pendingAction?.user.name}?`}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {pendingAction?.kind === "delete"
+                                ? "This permanently removes the account and can't be undone."
+                                : pendingAction?.user.blocked
+                                    ? "They'll be able to sign in and use TripLy again."
+                                    : "They won't be able to sign in until you unblock them."}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={confirmPendingAction}
+                            className={cn(
+                                (pendingAction?.kind === "delete" || !pendingAction?.user.blocked) &&
+                                "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+                            )}
+                        >
+                            {pendingAction?.kind === "delete" ? "Delete user" : pendingAction?.user.blocked ? "Unblock" : "Block user"}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 };

@@ -1,6 +1,6 @@
 package com.triply.triplybackend.repository;
 
-import com.triply.triplybackend.model.User;
+import com.triply.triplybackend.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

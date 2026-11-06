@@ -34,6 +34,17 @@ public class JwtUtil {
                 .compact();
     }
 
+    public String generateRefreshToken(String username) {
+        // Refresh token valid for 7 days
+        long refreshExpirationMs = 7 * 24 * 60 * 60 * 1000L;
+        return Jwts.builder()
+                .setSubject(username)
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + refreshExpirationMs))
+                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
+                .compact();
+    }
+
     public boolean validate(String token) {
         try {
             Jwts.parserBuilder()

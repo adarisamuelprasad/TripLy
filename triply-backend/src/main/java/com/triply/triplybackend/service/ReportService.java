@@ -1,7 +1,7 @@
 package com.triply.triplybackend.service;
 
-import com.triply.triplybackend.model.Booking;
-import com.triply.triplybackend.model.Payment;
+import com.triply.triplybackend.entity.Booking;
+import com.triply.triplybackend.entity.Payment;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;

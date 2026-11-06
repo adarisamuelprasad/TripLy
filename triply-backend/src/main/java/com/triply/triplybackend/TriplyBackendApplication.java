@@ -7,15 +7,18 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.model.ERole;
-import com.triply.triplybackend.model.Ride;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.entity.ERole;
+import com.triply.triplybackend.entity.Ride;
 import com.triply.triplybackend.repository.UserRepository;
 import com.triply.triplybackend.repository.RideRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.time.LocalDateTime;
 
+import org.springframework.cache.annotation.EnableCaching;
+
 @SpringBootApplication(exclude = { SecurityAutoConfiguration.class })
+@EnableCaching
 public class TriplyBackendApplication {
     public static void main(String[] args) {
         SpringApplication.run(TriplyBackendApplication.class, args);
@@ -126,14 +129,14 @@ public class TriplyBackendApplication {
 
                 // bookings for these rides
                 if (bookings.count() == 0) {
-                    com.triply.triplybackend.model.Booking b1 = new com.triply.triplybackend.model.Booking();
+                    com.triply.triplybackend.entity.Booking b1 = new com.triply.triplybackend.entity.Booking();
                     b1.setPassenger(john);
                     b1.setRide(r1);
                     b1.setSeatsBooked(1);
                     b1.setStatus("CONFIRMED");
                     bookings.save(b1);
 
-                    com.triply.triplybackend.model.Booking b2 = new com.triply.triplybackend.model.Booking();
+                    com.triply.triplybackend.entity.Booking b2 = new com.triply.triplybackend.entity.Booking();
                     b2.setPassenger(emily);
                     b2.setRide(r1);
                     b2.setSeatsBooked(1);

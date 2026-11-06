@@ -1,9 +1,9 @@
 package com.triply.triplybackend.controller;
 
-import com.triply.triplybackend.model.Booking;
-import com.triply.triplybackend.model.User;
-import com.triply.triplybackend.model.Payment;
-import com.triply.triplybackend.model.Ride;
+import com.triply.triplybackend.entity.Booking;
+import com.triply.triplybackend.entity.User;
+import com.triply.triplybackend.entity.Payment;
+import com.triply.triplybackend.entity.Ride;
 import com.triply.triplybackend.repository.BookingRepository;
 import com.triply.triplybackend.repository.RideRepository;
 import com.triply.triplybackend.repository.UserRepository;
@@ -221,8 +221,48 @@ public class BookingController {
 
             booking.setStatus("CONFIRMED"); // Auto confirm if cash
             bookingRepository.save(booking);
+
+            notificationService.sendNotification(
+                    booking.getRide().getDriver().getEmail(),
+                    "PAYMENT_SUCCESS",
+                    booking.getPassenger().getName() + " has confirmed payment via CASH.",
+                    booking);
+
             return ResponseEntity.ok(booking);
         }
+    }
+
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<?> cancelBooking(@PathVariable Long id, Authentication auth) {
+        if (auth == null || auth.getPrincipal() == null) {
+            return ResponseEntity.status(401).body("Unauthorized");
+        }
+
+        String email = (String) auth.getPrincipal();
+        var user = userRepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
+        var booking = bookingRepository.findById(id).orElseThrow(() -> new RuntimeException("Booking not found"));
+
+        boolean isPassenger = booking.getPassenger().getId().equals(user.getId());
+        boolean isDriver = booking.getRide().getDriver().getId().equals(user.getId());
+
+        if (!isPassenger && !isDriver) {
+            return ResponseEntity.status(403).body("Not authorized to cancel this booking");
+        }
+
+        booking.setStatus("CANCELLED");
+        bookingRepository.save(booking);
+
+        // Notify the other party
+        String recipientEmail = isPassenger ? booking.getRide().getDriver().getEmail() : booking.getPassenger().getEmail();
+        String cancellerRole = isPassenger ? "Passenger" : "Driver";
+
+        notificationService.sendNotification(
+                recipientEmail,
+                "RIDE_CANCELLED",
+                cancellerRole + " " + user.getName() + " has cancelled the ride.",
+                booking);
+
+        return ResponseEntity.ok("Booking cancelled successfully");
     }
 
     @GetMapping("/driver-requests")
