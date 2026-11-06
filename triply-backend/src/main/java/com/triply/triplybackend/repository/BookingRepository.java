@@ -22,4 +22,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("SELECT b FROM Booking b WHERE b.id = :id")
     java.util.Optional<Booking> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
+    boolean existsByRide_IdAndPassenger_EmailAndStatusIn(Long rideId, String passengerEmail, java.util.Collection<String> statuses);
 }

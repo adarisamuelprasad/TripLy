@@ -41,4 +41,6 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"driver"})
     List<Ride> findByDepartureTimeAfterAndAvailableSeatsGreaterThan(LocalDateTime after, int seats);
+
+    boolean existsByIdAndDriver_Email(Long id, String driverEmail);
 }
