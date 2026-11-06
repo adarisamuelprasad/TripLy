@@ -1,0 +1,28 @@
+# Render Blueprint for the TripLy API (Spring Boot, Docker).
+# The database is external (Neon free tier): Render's free Postgres expires after 30 days.
+services:
+  - type: web
+    name: triply-api
+    runtime: docker
+    rootDir: triply-backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_URL # jdbc:postgresql://<neon-host>/<db>?sslmode=require
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: ALLOWED_ORIGINS # e.g. https://triply.vercel.app,https://triply-*.vercel.app
+        sync: false
+      - key: STRIPE_SECRET_KEY # sk_test_... (optional; empty = demo payments)
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY # pk_test_...
+        sync: false
+      - key: TZ
+        value: Asia/Kolkata

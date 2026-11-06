@@ -125,17 +125,18 @@ const TrackingMap = ({ pickup, drop, route, car, stale = false, className }: Tra
   }, [route, car]);
 
   const center: LatLng = car?.position ?? pickup ?? drop ?? [20.5937, 78.9629];
-  const tiles = dark
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  // OpenStreetMap's standard tiles (no API key). Dark mode darkens them with a CSS filter.
+  const tiles = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
   return (
     <div className={cn("relative isolate z-0 overflow-hidden", className)}>
       <MapContainer center={center} zoom={12} zoomControl={false} className="h-full w-full" attributionControl>
         <TileLayer
-          key={tiles}
+          key={dark ? "dark" : "light"}
           url={tiles}
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>'
+          maxZoom={19}
+          className={dark ? "map-tiles-dark" : undefined}
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
         {split.todo.length > 1 && (
           <>

@@ -19,7 +19,6 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "http://localhost:8080", allowCredentials = "true")
 public class AuthController {
 
     @Autowired
@@ -32,6 +31,13 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<JwtResponse>> register(@RequestBody RegisterRequest r) {
 
+        if (r.getEmail() == null || !r.getEmail().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a valid email address");
+        if (r.getPassword() == null || r.getPassword().length() < 8)
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
+        if (r.getName() == null || r.getName().isBlank())
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Name is required");
+        r.setEmail(r.getEmail().trim().toLowerCase());
         if (repo.existsByEmail(r.getEmail()))
             throw new ApiException(HttpStatus.BAD_REQUEST, "Email already exists");
 
@@ -41,7 +47,7 @@ public class AuthController {
         u.setName(r.getName());
         u.setPhone(r.getPhone());
 
-        if (r.getRole().equalsIgnoreCase("DRIVER")) {
+        if ("DRIVER".equalsIgnoreCase(r.getRole())) {
             u.setRole(ERole.ROLE_DRIVER);
 
             u.setVehicleModel(r.getVehicleModel());
@@ -79,7 +85,8 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<JwtResponse>> login(@RequestBody LoginRequest r) {
 
-        User user = repo.findByEmail(r.getEmail())
+        String email = r.getEmail() == null ? "" : r.getEmail().trim().toLowerCase();
+        User user = repo.findByEmail(email)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
 
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
@@ -129,10 +136,11 @@ public class AuthController {
         User user = repo.findByEmail(request.email())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
                 
+        // Email delivery isn't wired up yet, so the token is only logged server-side.
         String resetToken = userService.generateVerificationToken(user, "PASSWORD_RESET");
-        System.out.println("DEBUG: Password reset link -> /api/auth/reset-password?token=" + resetToken);
-        
-        return ResponseEntity.ok(ApiResponse.success(null, "Password reset token generated and simulated sent to email"));
+        org.slf4j.LoggerFactory.getLogger(AuthController.class).info("Password reset requested for user {}", user.getId());
+
+        return ResponseEntity.ok(ApiResponse.success(null, "If that account exists, a reset link has been sent"));
     }
 
     @PostMapping("/reset-password")

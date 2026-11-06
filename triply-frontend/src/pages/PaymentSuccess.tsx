@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from "@/components/ui/button";
 import { Download, CheckCircle2, Home, Receipt, Ticket, Loader2, SearchX, Copy } from "lucide-react";
 import EmptyState from '@/components/common/EmptyState';
+import { authService } from '@/services/authService';
 
 const formatDate = (value: any) => {
     if (!value) return 'N/A';
@@ -36,7 +37,11 @@ const formatTime = (value: any) => {
  */
 const PaymentSuccess = () => {
     const location = useLocation();
-    const { amount, transactionId, ride, bookingId, bookingDetails } = location.state || {};
+    const { amount, transactionId, ride, bookingId, bookingDetails, paymentMethod } = location.state || {};
+    const payerName = bookingDetails?.passengerName || authService.currentUser?.name || 'Passenger';
+    const methodLabel = paymentMethod === 'CASH' ? 'Cash to driver at pickup'
+        : paymentMethod === 'CARD_DEMO' ? 'Card (demo, not charged)'
+        : 'Card (Stripe)';
     const receiptRef = useRef<HTMLDivElement>(null);
     const ticketRef = useRef<HTMLDivElement>(null);
     const [downloading, setDownloading] = useState<'ticket' | 'invoice' | null>(null);
@@ -208,7 +213,7 @@ const PaymentSuccess = () => {
                     <section className="min-w-0">
                         <div className="mb-3 flex items-center justify-between gap-3">
                             <h2 className="flex items-center gap-2 font-display text-lg font-bold text-foreground">
-                                <Receipt className="h-5 w-5 text-primary" /> Tax invoice
+                                <Receipt className="h-5 w-5 text-primary" /> Invoice
                             </h2>
                             <Button onClick={() => download('invoice')} variant="outline" size="sm" disabled={downloading !== null}>
                                 {downloading === 'invoice' ? <Loader2 className="animate-spin" /> : <Download />} Download
@@ -221,9 +226,9 @@ const PaymentSuccess = () => {
                                     <div>
                                         <h3 className="flex items-center gap-2 text-xl font-bold tracking-tight">
                                             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white">T</span>
-                                            TripLy Inc.
+                                            TripLy
                                         </h3>
-                                        <p className="mt-1 text-sm text-slate-500">Ride Sharing Platform</p>
+                                        <p className="mt-1 text-sm text-slate-500">Ride sharing · portfolio demo</p>
                                     </div>
                                     <div className="text-right">
                                         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Invoice</p>
@@ -235,15 +240,15 @@ const PaymentSuccess = () => {
                                 <div className="grid grid-cols-2 gap-8 p-6 sm:p-8">
                                     <div>
                                         <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billed to</h4>
-                                        <p className="text-sm font-semibold">{bookingDetails?.passengerName || 'Valued Customer'}</p>
-                                        <p className="text-sm text-slate-500">Payment method: Card ••••</p>
+                                        <p className="text-sm font-semibold">{payerName}</p>
+                                        <p className="text-sm text-slate-500">Payment method: {methodLabel}</p>
                                     </div>
                                     <div className="text-right">
                                         <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">From</h4>
-                                        <p className="text-sm font-semibold">TripLy Inc.</p>
+                                        <p className="text-sm font-semibold">TripLy</p>
                                         <p className="text-sm text-slate-500">
-                                            123 Tech Park, Cyber City<br />
-                                            Hyderabad, India 500081
+                                            Portfolio demo project<br />
+                                            Not a registered business
                                         </p>
                                     </div>
                                 </div>

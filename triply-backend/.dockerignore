@@ -1,0 +1,7 @@
+target
+uploads
+*.log
+*_log*.txt
+.idea
+.vscode
+src/main/resources/application-local.properties

@@ -50,10 +50,12 @@ export const AuthBrandPanel = ({ title, subtitle }: { title: string; subtitle: s
   </div>
 );
 
+/** Public demo logins (seeded by the backend's DemoDataSeeder; their passwords can't be changed). */
+const DEMO_PASSWORD = "Demo@1234";
 const demoAccounts = [
-  { label: "Admin", email: "admin@example.com", password: "admin", icon: Shield },
-  { label: "Passenger", email: "john@passenger.com", password: "password", icon: User },
-  { label: "Driver", email: "samuel@driver.com", password: "password", icon: Car },
+  { label: "Passenger", email: "demo.passenger@triply.app", icon: User, hint: "Book & pay" },
+  { label: "Driver", email: "demo.driver@triply.app", icon: Car, hint: "Accept & drive" },
+  { label: "Admin", email: "demo.admin@triply.app", icon: Shield, hint: "Manage" },
 ];
 
 const Login = () => {
@@ -97,13 +99,13 @@ const Login = () => {
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validate()) return;
+  const signIn = async (loginEmail: string, loginPassword: string) => {
     setLoading(true);
+    // Free hosting sleeps when idle; the first request can take up to a minute.
+    const slow = setTimeout(() => toast.info("Waking up the server…", { description: "The free host sleeps when idle. This can take up to a minute." }), 4000);
 
     try {
-      const user = await authService.login(email, password);
+      const user = await authService.login(loginEmail, loginPassword);
       toast.success(`Welcome back${user?.name ? `, ${user.name.split(" ")[0]}` : ""}!`);
       handleLoginSuccess();
     } catch (error: any) {
@@ -122,8 +124,22 @@ const Login = () => {
 
       toast.error(errorMessage);
     } finally {
+      clearTimeout(slow);
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+    await signIn(email, password);
+  };
+
+  const tryDemo = async (demoEmail: string) => {
+    setEmail(demoEmail);
+    setPassword(DEMO_PASSWORD);
+    setErrors({});
+    await signIn(demoEmail, DEMO_PASSWORD);
   };
 
   return (
@@ -213,19 +229,16 @@ const Login = () => {
             <div className="relative mb-4 text-center">
               <div className="absolute inset-x-0 top-1/2 border-t border-border" />
               <span className="relative bg-background px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Demo accounts
+                Try the demo
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {demoAccounts.map(({ label, email: demoEmail, password: demoPass, icon: Icon }) => (
+              {demoAccounts.map(({ label, email: demoEmail, icon: Icon, hint }) => (
                 <button
                   key={label}
                   type="button"
-                  onClick={() => {
-                    setEmail(demoEmail);
-                    setPassword(demoPass);
-                    setErrors({});
-                  }}
+                  disabled={loading}
+                  onClick={() => tryDemo(demoEmail)}
                   className={cn(
                     "flex flex-col items-center gap-1.5 rounded-xl border border-border bg-card p-3 text-center shadow-sm transition-all hover:border-primary/40 hover:bg-primary/5",
                     email === demoEmail && "border-primary bg-primary/5",
@@ -234,17 +247,20 @@ const Login = () => {
                 >
                   <Icon className="h-4 w-4 text-primary" />
                   <span className="text-xs font-semibold text-foreground">{label}</span>
+                  <span className="text-[11px] text-muted-foreground">{hint}</span>
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-center text-xs text-muted-foreground">Click an account to fill in its credentials.</p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              One click signs you in to a shared demo account. Password for all three: {DEMO_PASSWORD}
+            </p>
           </div>
         </div>
       </div>
 
       <AuthBrandPanel
         title="Your next trip is someone's empty seat."
-        subtitle="Join thousands of travellers sharing intercity rides across India."
+        subtitle="Share intercity rides across India: post the seats you have free, or book one."
       />
     </div>
   );

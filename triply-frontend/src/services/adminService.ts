@@ -1,8 +1,9 @@
 import axios from './axiosConfig';
 import { Ride } from './rideService';
 import { Booking } from './bookingService';
+import { API_URL } from '@/config';
 
-const API_BASE = 'http://localhost:8081/api/admin';
+const API_BASE = `${API_URL}/admin`;
 
 export interface User {
     id: number;

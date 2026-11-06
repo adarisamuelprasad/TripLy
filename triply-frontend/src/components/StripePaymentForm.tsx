@@ -49,16 +49,6 @@ const StripePaymentForm = ({ clientSecret, onSuccess, onCancel, amount }: Stripe
         }
 
         try {
-            // For mock testing, if clientSecret starts with pi_mock, skip real confirmation
-            if (clientSecret.startsWith("pi_mock")) {
-                setTimeout(() => {
-                    toast.success("Mock payment successful!");
-                    onSuccess(clientSecret);
-                    setIsProcessing(false);
-                }, 1500);
-                return;
-            }
-
             const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
                 payment_method: {
                     card: cardElement,

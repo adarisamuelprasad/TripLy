@@ -1,7 +1,8 @@
 import axios from './axiosConfig';
 import { Review } from './reviewService';
+import { API_URL } from '@/config';
 
-const API_BASE = 'http://localhost:8081/api/rides';
+const API_BASE = `${API_URL}/rides`;
 
 export interface Ride {
     id: number;

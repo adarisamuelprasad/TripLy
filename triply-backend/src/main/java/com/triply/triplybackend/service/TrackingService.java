@@ -43,10 +43,13 @@ public class TrackingService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final PaymentService paymentService;
 
     public TrackingService(RideTrackingRepository trackingRepository, RideRepository rideRepository,
             BookingRepository bookingRepository, UserRepository userRepository,
-            NotificationService notificationService, SimpMessagingTemplate messagingTemplate) {
+            NotificationService notificationService, SimpMessagingTemplate messagingTemplate,
+            PaymentService paymentService) {
+        this.paymentService = paymentService;
         this.trackingRepository = trackingRepository;
         this.rideRepository = rideRepository;
         this.bookingRepository = bookingRepository;
@@ -162,6 +165,13 @@ public class TrackingService {
 
             notifyPassengers(ride, "TRIP_COMPLETED",
                     "You've arrived at " + ride.getDestination() + ". Thanks for riding with TripLy!");
+            for (Booking b : bookingRepository.findByRide_Id(rideId)) {
+                if ("CONFIRMED".equals(b.getStatus())) {
+                    b.setStatus("COMPLETED");
+                    bookingRepository.save(b);
+                    paymentService.markCashCollected(b);
+                }
+            }
             broadcast(tracking, "STATUS");
         }
         return toSnapshot(ride, tracking, Viewer.DRIVER);

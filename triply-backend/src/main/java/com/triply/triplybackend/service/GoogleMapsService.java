@@ -24,7 +24,12 @@ public class GoogleMapsService {
     private final RestTemplate restTemplate;
 
     public GoogleMapsService() {
-        this.restTemplate = new RestTemplate();
+        // Timeouts so a slow map API can't tie up request threads.
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(4000);
+        factory.setReadTimeout(6000);
+        this.restTemplate = new RestTemplate(factory);
     }
 
     /**
@@ -96,15 +101,59 @@ public class GoogleMapsService {
      * @param locationName Location name (e.g., "Mumbai")
      * @return Array of [lat, lng] or null if not found
      */
+    /** Place name -> [lat, lng]; an empty array marks "not found". Bounded so it can't grow forever. */
+    private final java.util.Map<String, double[]> geocodeCache = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, double[]> eldest) {
+                    return size() > 1000;
+                }
+            });
+
+    private long lastNominatimCall = 0;
+
+    /** Nominatim's usage policy allows at most one request per second. */
+    private synchronized void throttleNominatim() {
+        long wait = 1000 - (System.currentTimeMillis() - lastNominatimCall);
+        if (wait > 0) {
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        lastNominatimCall = System.currentTimeMillis();
+    }
+
     public double[] getCoordinates(String locationName) {
+        if (locationName == null || locationName.isBlank()) {
+            return null;
+        }
+        String key = locationName.trim().toLowerCase();
+        double[] cached = geocodeCache.get(key);
+        if (cached != null) {
+            return cached.length == 2 ? cached : null;
+        }
+        double[] result = lookupCoordinates(locationName.trim());
+        geocodeCache.put(key, result != null ? result : new double[0]);
+        return result;
+    }
+
+    private double[] lookupCoordinates(String locationName) {
         try {
-            // Nominatim API:
-            // https://nominatim.openstreetmap.org/search?q={query}&format=json&limit=1
-            String url = "https://nominatim.openstreetmap.org/search?q=" + locationName + "&format=json&limit=1";
+            throttleNominatim();
+            String url = org.springframework.web.util.UriComponentsBuilder
+                    .fromHttpUrl("https://nominatim.openstreetmap.org/search")
+                    .queryParam("q", locationName)
+                    .queryParam("format", "json")
+                    .queryParam("limit", 1)
+                    .queryParam("countrycodes", "in")
+                    .build()
+                    .toUriString();
 
             // Nominatim requires a User-Agent header
             HttpHeaders headers = new HttpHeaders();
-            headers.set("User-Agent", "TriplyRideSharingApp/1.0");
+            headers.set("User-Agent", "TripLy-RideSharing/1.0 (github.com/adarisamuelprasad/TripLy)");
             HttpEntity<String> entity = new HttpEntity<>(headers);
 
             ResponseEntity<List<Map<String, Object>>> responseEntity = restTemplate.exchange(
@@ -146,7 +195,7 @@ public class GoogleMapsService {
                     + "&format=json&addressdetails=1&limit=5";
 
             HttpHeaders headers = new HttpHeaders();
-            headers.set("User-Agent", "TriplyRideSharingApp/1.0");
+            headers.set("User-Agent", "TripLy-RideSharing/1.0 (github.com/adarisamuelprasad/TripLy)");
             HttpEntity<String> entity = new HttpEntity<>(headers);
 
             ResponseEntity<List<Map<String, Object>>> responseEntity = restTemplate.exchange(

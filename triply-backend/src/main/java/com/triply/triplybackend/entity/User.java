@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 @Table(name = "users", indexes = {
     @Index(name = "idx_user_email", columnList = "email")
 })
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class User {
 
     @Id
@@ -16,6 +17,7 @@ public class User {
     private String email;
 
     @Column(nullable = false)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     private String password;
 
     private String name;
@@ -33,6 +35,9 @@ public class User {
     private Boolean driverVerified = false;
     private Boolean emailVerified = false;
     private Double walletBalance = 0.0;
+
+    /** Seeded demo data (the public demo logins and the sample users around them). */
+    private Boolean demoAccount = false;
 
     private Double averageRating = 0.0;
     private Integer reviewCount = 0;
@@ -182,5 +187,13 @@ public class User {
 
     public void setEmailVerified(Boolean emailVerified) {
         this.emailVerified = emailVerified;
+    }
+
+    public boolean isDemoAccount() {
+        return Boolean.TRUE.equals(demoAccount);
+    }
+
+    public void setDemoAccount(Boolean demoAccount) {
+        this.demoAccount = demoAccount;
     }
 }

@@ -120,7 +120,7 @@ public class ReportService {
                         y = 750;
                         content.saveGraphicsState();
                     }
-                    String line = String.format("Booking %d | Ride %d | %s -> %s | %s seats | ₹%.2f | %s",
+                    String line = String.format("Booking %d | Ride %d | %s -> %s | %s seats | Rs. %.2f | %s",
                             b.getId(),
                             b.getRide().getId(),
                             b.getRide().getSource(),

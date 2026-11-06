@@ -13,7 +13,6 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/user")
-@CrossOrigin(origins = "http://localhost:8080", allowCredentials = "true")
 public class UserController {
 
     @Autowired
@@ -48,6 +47,10 @@ public class UserController {
         }
 
         User user = uOpt.get();
+        com.triply.triplybackend.demo.DemoAccounts.forbidPasswordChange(user);
+        if (req.getNewPassword() == null || req.getNewPassword().length() < 8) {
+            return ResponseEntity.badRequest().body("New password must be at least 8 characters");
+        }
 
         if (!encoder.matches(req.getOldPassword(), user.getPassword())) {
             return ResponseEntity.badRequest().body("Incorrect old password");

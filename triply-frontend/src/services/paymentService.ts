@@ -1,50 +1,48 @@
 import axios from './axiosConfig';
 import { authService } from './authService';
+import { API_URL } from '@/config';
 
-const API_URL = 'http://localhost:8081/api/payments';
+const PAYMENTS = `${API_URL}/payments`;
 
-export const processPayment = async (bookingId: number, amount: number, paymentMethod: string) => {
-    const user = authService.currentUser;
-    if (!user) throw new Error("User not logged in");
+/** What POST /bookings/{id}/pay returns. */
+export interface StartPaymentResponse {
+    mode: 'stripe' | 'demo' | 'cash';
+    amount: number;
+    clientSecret?: string;
+    paymentIntentId?: string;
+    publishableKey?: string;
+    booking?: any;
+}
 
-    try {
-        const response = await axios.post(`${API_URL}/process`, {
-            bookingId,
-            amount,
-            paymentMethod,
-            stripeToken: "tok_visa_mock" // Mock token
-        });
-        return response.data;
-    } catch (error) {
-        throw error;
-    }
+/**
+ * Step 1: ask the server to start paying for an APPROVED booking.
+ * The amount is always decided by the server from the booking.
+ */
+export const startPayment = async (bookingId: number, paymentMethod: 'CARD' | 'CASH') => {
+    const response = await axios.post<StartPaymentResponse>(`${API_URL}/bookings/${bookingId}/pay`, { paymentMethod });
+    return response.data;
 };
 
-export const getPassengerHistory = async () => {
-    const user = authService.currentUser;
-    if (!user) return [];
+/** Step 2 (card only): the server checks the PaymentIntent with Stripe before confirming. */
+export const confirmPayment = async (bookingId: number, paymentIntentId?: string) => {
+    const response = await axios.post(`${PAYMENTS}/confirm`, { bookingId, paymentIntentId });
+    return response.data;
+};
 
+/** The signed-in user's payments (earnings for drivers). */
+const getHistory = async () => {
+    if (!authService.currentUser) return [];
     try {
-        const response = await axios.get(`${API_URL}/history/passenger/${user.id}`);
+        const response = await axios.get(`${PAYMENTS}/history`);
         return response.data;
     } catch (error) {
-        console.error("Error fetching history", error);
+        console.error("Error fetching payment history", error);
         return [];
     }
 };
 
-export const getDriverHistory = async () => {
-    const user = authService.currentUser;
-    if (!user) return [];
-
-    try {
-        const response = await axios.get(`${API_URL}/history/driver/${user.id}`);
-        return response.data;
-    } catch (error) {
-        console.error("Error fetching driver history", error);
-        return [];
-    }
-};
+export const getPassengerHistory = getHistory;
+export const getDriverHistory = getHistory;
 
 export interface PaymentReport {
     totalRevenue?: number;
@@ -63,25 +61,11 @@ export const paymentService = {
         if (!user) return {};
 
         try {
-            const response = await axios.get(`${API_URL}/report`, {
-                params: {
-                    userId: user.id,
-                    role: user.role
-                }
-            });
+            const response = await axios.get(`${PAYMENTS}/report`);
             return response.data;
         } catch (error) {
             console.error("Error fetching report", error);
             return {};
-        }
-    },
-
-    confirmStripePayment: async (paymentIntentId: string) => {
-        try {
-            const response = await axios.post(`${API_URL}/confirm-stripe`, { paymentIntentId });
-            return response.data;
-        } catch (error) {
-            throw error;
         }
     },
 

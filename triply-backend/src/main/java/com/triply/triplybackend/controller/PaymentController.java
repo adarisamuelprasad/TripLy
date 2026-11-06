@@ -1,44 +1,42 @@
 package com.triply.triplybackend.controller;
 
+import com.triply.triplybackend.dto.PaymentReportResponse;
 import com.triply.triplybackend.entity.Payment;
-import com.triply.triplybackend.dto.PaymentRequest;
 import com.triply.triplybackend.service.PaymentService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/payments")
-@CrossOrigin(origins = "*") // Allow frontend access
 public class PaymentController {
 
-    @Autowired
-    private PaymentService paymentService;
+    private final PaymentService paymentService;
 
-    @PostMapping("/process")
-    public ResponseEntity<?> processPayment(@RequestBody PaymentRequest paymentRequest) {
-        try {
-            Payment payment = paymentService.processPayment(paymentRequest);
-            return ResponseEntity.ok(payment);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Payment Failed: " + e.getMessage());
-        }
+    public PaymentController(PaymentService paymentService) {
+        this.paymentService = paymentService;
     }
 
-    @GetMapping("/history/passenger/{userId}")
-    public ResponseEntity<List<Payment>> getPassengerHistory(@PathVariable Long userId) {
-        return ResponseEntity.ok(paymentService.getPassengerHistory(userId));
+    /** Body: {"bookingId": 12, "paymentIntentId": "pi_..."} (paymentIntentId is omitted in demo mode). */
+    @PostMapping("/confirm")
+    public ResponseEntity<Payment> confirm(@RequestBody ConfirmRequest request, Principal principal) {
+        return ResponseEntity.ok(paymentService.confirmCardPayment(request.bookingId(), request.paymentIntentId(),
+                principal.getName()));
     }
 
-    @GetMapping("/history/driver/{userId}")
-    public ResponseEntity<List<Payment>> getDriverHistory(@PathVariable Long userId) {
-        return ResponseEntity.ok(paymentService.getDriverHistory(userId));
+    /** The caller's own payments (as passenger, or earnings as driver). */
+    @GetMapping("/history")
+    public ResponseEntity<List<Payment>> history(Principal principal) {
+        return ResponseEntity.ok(paymentService.historyFor(principal.getName()));
     }
 
     @GetMapping("/report")
-    public ResponseEntity<?> getReport(@RequestParam Long userId, @RequestParam String role) {
-        return ResponseEntity.ok(paymentService.getPaymentReport(userId, role));
+    public ResponseEntity<PaymentReportResponse> report(Principal principal) {
+        return ResponseEntity.ok(paymentService.getPaymentReport(principal.getName()));
+    }
+
+    public record ConfirmRequest(Long bookingId, String paymentIntentId) {
     }
 }

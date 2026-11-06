@@ -405,3 +405,8 @@
     opacity: 0;
   }
 }
+
+/* Dark map: OpenStreetMap tiles inverted to match the dark theme. */
+.map-tiles-dark {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.6);
+}

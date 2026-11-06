@@ -2,6 +2,8 @@ package com.triply.triplybackend.config;
 
 import com.triply.triplybackend.security.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import com.triply.triplybackend.security.SecurityConfig;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -24,6 +26,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Autowired
     private JwtUtil jwtUtil;
 
+    @Value("${app.allowed-origins:http://localhost:8080,http://localhost:5173}")
+    private String allowedOrigins;
+
     @Override
     public void configureMessageBroker(@org.springframework.lang.NonNull MessageBrokerRegistry config) {
         config.enableSimpleBroker("/topic", "/queue");
@@ -34,7 +39,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(@org.springframework.lang.NonNull StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
-                .setAllowedOrigins("http://localhost:5173", "http://localhost:8080", "http://localhost:4200")
+                .setAllowedOriginPatterns(SecurityConfig.originPatterns(allowedOrigins).toArray(String[]::new))
                 .withSockJS();
     }
 
@@ -54,7 +59,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                             UsernamePasswordAuthenticationToken auth = 
                                 new UsernamePasswordAuthenticationToken(email, null, null);
                             accessor.setUser(auth);
-                            SecurityContextHolder.getContext().setAuthentication(auth);
                         }
                     }
                 }

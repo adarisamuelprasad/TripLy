@@ -17,6 +17,8 @@ const statusVariant: Record<string, BadgeProps["variant"]> = {
   IN_PROGRESS: "info",
   STARTED: "info",
   REJECTED: "danger",
+  EXPIRED: "muted",
+  UNPAID: "warning",
   CANCELLED: "danger",
   FAILED: "danger",
   BLOCKED: "danger",

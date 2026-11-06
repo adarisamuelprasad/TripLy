@@ -2,60 +2,65 @@ import { useEffect, useState } from 'react';
 import SockJS from 'sockjs-client';
 import { Client } from '@stomp/stompjs';
 import { authService } from '@/services/authService';
+import { WS_URL } from '@/config';
 import { toast } from 'sonner';
 
 let globalStompClient: Client | null = null;
 
+/**
+ * One shared, authenticated STOMP connection per tab. The JWT goes in the
+ * CONNECT frame so the server knows who we are; personal notifications then
+ * arrive on /user/queue/notifications.
+ */
 export const useWebSockets = () => {
     const [client, setClient] = useState<Client | null>(globalStompClient);
 
     useEffect(() => {
-        if (!authService.isLoggedIn()) return;
-
-        const user = authService.currentUser;
-        if (!user) return;
-
-        if (!globalStompClient) {
-            console.log('Initializing WebSocket Connection on port 8081...');
-            try {
-                const socket = new SockJS('http://localhost:8081/ws');
-                const newClient = new Client({
-                    webSocketFactory: () => socket,
-                    onConnect: () => {
-                        console.log('Connected to WebSocket successfully');
-                        globalStompClient = newClient;
-                        setClient(newClient);
-
-                        newClient.subscribe(`/user/${user.email}/queue/notifications`, (message) => {
-                            try {
-                                const notification = JSON.parse(message.body);
-                                toast(notification.message || 'New update!', {
-                                    description: notification.type?.replace('_', ' ') || 'Notification',
-                                });
-                                // Dispatch custom event for notification update
-                                window.dispatchEvent(new CustomEvent('triply_notification', { detail: notification }));
-                            } catch (e) {
-                                console.error('Error parsing notification:', e);
-                            }
-                        });
-                    },
-                    onStompError: (frame) => {
-                        console.error('Stomp error:', frame.headers['message']);
-                    },
-                    onWebSocketError: (event) => {
-                        console.error('WebSocket error:', event);
-                    },
-                });
-
-                newClient.activate();
-                globalStompClient = newClient;
-            } catch (error) {
-                console.error('Failed to initialize WebSocket:', error);
-            }
-        } else {
+        if (!authService.isLoggedIn() || !authService.currentUser) return;
+        if (globalStompClient) {
             setClient(globalStompClient);
+            return;
         }
+
+        const token = localStorage.getItem('triply_token');
+        const newClient = new Client({
+            // A fresh SockJS socket per attempt, so automatic reconnects work.
+            webSocketFactory: () => new SockJS(WS_URL),
+            connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+            reconnectDelay: 5000,
+            heartbeatIncoming: 20000,
+            heartbeatOutgoing: 20000,
+            onConnect: () => {
+                setClient(newClient);
+                newClient.subscribe('/user/queue/notifications', (message) => {
+                    try {
+                        const notification = JSON.parse(message.body);
+                        toast(notification.message || 'New update!', {
+                            description: notification.type?.replace(/_/g, ' ') || 'Notification',
+                        });
+                        window.dispatchEvent(new CustomEvent('triply_notification', { detail: notification }));
+                    } catch (e) {
+                        console.error('Error parsing notification:', e);
+                    }
+                });
+            },
+            onStompError: (frame) => console.error('Stomp error:', frame.headers['message']),
+        });
+
+        newClient.activate();
+        globalStompClient = newClient;
     }, []);
 
     return client;
 };
+
+/** Close the shared connection so the next user on this tab gets their own. */
+export const disconnectWebSockets = () => {
+    globalStompClient?.deactivate();
+    globalStompClient = null;
+};
+
+// Logging out (or switching demo accounts) must drop the old user's socket.
+authService.subscribe((user) => {
+    if (!user) disconnectWebSockets();
+});

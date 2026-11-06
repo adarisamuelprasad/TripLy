@@ -50,6 +50,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { API_URL } from '@/config';
 
 const Home = () => {
   const [stats, setStats] = useState({
@@ -88,7 +89,7 @@ const Home = () => {
     const loadData = async () => {
       try {
         // Load stats
-        const statsRes = await axios.get("http://localhost:8081/api/public/stats");
+        const statsRes = await axios.get(`${API_URL}/public/stats`);
         setStats({
           activeRiders: statsRes.data.activeRiders.toString(),
           ridesShared: statsRes.data.ridesShared.toString(),

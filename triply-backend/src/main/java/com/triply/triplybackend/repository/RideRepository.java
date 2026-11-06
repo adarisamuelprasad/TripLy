@@ -27,4 +27,18 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     @Override
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"driver"})
     List<Ride> findAll();
+
+    /** Atomically holds seats; returns 0 when fewer than {@code seats} are left. */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("UPDATE Ride r SET r.availableSeats = r.availableSeats - :seats WHERE r.id = :rideId AND r.availableSeats >= :seats")
+    int holdSeats(@org.springframework.data.repository.query.Param("rideId") Long rideId,
+            @org.springframework.data.repository.query.Param("seats") int seats);
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("UPDATE Ride r SET r.availableSeats = r.availableSeats + :seats WHERE r.id = :rideId")
+    int releaseSeats(@org.springframework.data.repository.query.Param("rideId") Long rideId,
+            @org.springframework.data.repository.query.Param("seats") int seats);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"driver"})
+    List<Ride> findByDepartureTimeAfterAndAvailableSeatsGreaterThan(LocalDateTime after, int seats);
 }

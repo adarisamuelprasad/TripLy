@@ -1,6 +1,7 @@
 import axios from './axiosConfig';
+import { API_URL } from '@/config';
 
-const API_BASE = 'http://localhost:8081/api/auth';
+const API_BASE = `${API_URL}/auth`;
 
 interface LoginRequest {
     email: string;
@@ -31,6 +32,20 @@ interface AuthResponse {
     phone: string;
 }
 
+/** The backend wraps auth responses as { success, message, data }. */
+interface ApiEnvelope<T> {
+    success?: boolean;
+    message?: string;
+    data?: T;
+}
+
+const unwrap = <T,>(body: ApiEnvelope<T> | T): T => {
+    const envelope = body as ApiEnvelope<T>;
+    const data = envelope && typeof envelope === 'object' && 'data' in envelope ? envelope.data : (body as T);
+    if (!data || !(data as any).token) throw new Error(envelope?.message || 'Unexpected response from server');
+    return data as T;
+};
+
 export const authService = {
     currentUser: null as AuthResponse | null,
 
@@ -58,8 +73,8 @@ export const authService = {
     },
 
     async login(email: string, password: string): Promise<AuthResponse> {
-        const response = await axios.post<AuthResponse>(`${API_BASE}/login`, { email, password });
-        const data = response.data;
+        const response = await axios.post<ApiEnvelope<AuthResponse>>(`${API_BASE}/login`, { email, password });
+        const data = unwrap(response.data);
         localStorage.setItem('triply_token', data.token);
         localStorage.setItem('triply_user', JSON.stringify(data));
         this.currentUser = data;
@@ -68,8 +83,8 @@ export const authService = {
     },
 
     async register(payload: RegisterRequest): Promise<AuthResponse> {
-        const response = await axios.post<AuthResponse>(`${API_BASE}/register`, payload);
-        const data = response.data;
+        const response = await axios.post<ApiEnvelope<AuthResponse>>(`${API_BASE}/register`, payload);
+        const data = unwrap(response.data);
         localStorage.setItem('triply_token', data.token);
         localStorage.setItem('triply_user', JSON.stringify(data));
         this.currentUser = data;
@@ -93,7 +108,7 @@ export const authService = {
     },
 
     async updatePassword(data: any) {
-        return await axios.put('http://localhost:8081/api/user/password', data);
+        return await axios.put(`${API_URL}/user/password`, data);
     }
 };
 

@@ -40,9 +40,35 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
     }
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<String>> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        return new ResponseEntity<>(ApiResponse.error("You don't have permission to do that"), HttpStatus.FORBIDDEN);
+    }
+
+    @ExceptionHandler({ org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
+            java.time.format.DateTimeParseException.class })
+    public ResponseEntity<ApiResponse<String>> handleBadInput(Exception ex) {
+        return new ResponseEntity<>(ApiResponse.error("Invalid request"), HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<String>> handleTooLarge(Exception ex) {
+        return new ResponseEntity<>(ApiResponse.error("Images must be 5 MB or smaller"), HttpStatus.PAYLOAD_TOO_LARGE);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<String>> handleGlobalException(Exception ex) {
-        ApiResponse<String> response = ApiResponse.error("Internal Server Error: " + ex.getMessage());
+        // Spring's own web errors (404 no route, 405 wrong method, missing parameter) keep their status.
+        if (ex instanceof org.springframework.web.ErrorResponse er) {
+            String detail = er.getBody().getDetail();
+            return new ResponseEntity<>(ApiResponse.error(detail != null ? detail : "Request failed"), er.getStatusCode());
+        }
+        // Details stay in the server log; clients get a generic message.
+        log.error("Unhandled error", ex);
+        ApiResponse<String> response = ApiResponse.error("Something went wrong. Please try again.");
         return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }

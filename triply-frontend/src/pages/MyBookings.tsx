@@ -46,7 +46,7 @@ import EmptyState from "@/components/common/EmptyState";
 import { CardGridSkeleton } from "@/components/common/LoadingState";
 import { cn } from "@/lib/utils";
 
-type BookingStatus = "CONFIRMED" | "PENDING" | "CANCELLED" | "COMPLETED" | "APPROVED" | "REJECTED";
+type BookingStatus = "CONFIRMED" | "PENDING" | "CANCELLED" | "COMPLETED" | "APPROVED" | "REJECTED" | "EXPIRED";
 type Filter = "all" | "action" | "pending" | "confirmed" | "closed";
 
 const filterMatch: Record<Filter, (b: Booking) => boolean> = {
@@ -54,7 +54,7 @@ const filterMatch: Record<Filter, (b: Booking) => boolean> = {
     action: b => b.status === "APPROVED",
     pending: b => b.status === "PENDING",
     confirmed: b => b.status === "CONFIRMED" || b.status === "COMPLETED",
-    closed: b => b.status === "CANCELLED" || b.status === "REJECTED",
+    closed: b => b.status === "CANCELLED" || b.status === "REJECTED" || b.status === "EXPIRED",
 };
 
 const MyBookings = () => {
@@ -125,7 +125,8 @@ const MyBookings = () => {
             state: {
                 ride: booking.ride,
                 booking: { seats: booking.seatsBooked },
-                bookingId: booking.id
+                bookingId: booking.id,
+                amount: booking.fareAmount
             }
         });
     };
@@ -353,7 +354,7 @@ const MyBookings = () => {
 
                     <DialogFooter className="flex-wrap gap-2 sm:justify-end">
                         <Button variant="ghost" onClick={() => setSelectedBookingDetails(null)}>Close</Button>
-                        {details?.status === 'CONFIRMED' && (
+                        {(details?.status === 'CONFIRMED' || details?.status === 'COMPLETED') && (
                             <>
                                 {new Date(details.ride.departureTime) < new Date() && (
                                     <Button variant="outline" onClick={() => openRating(details)}>
@@ -369,7 +370,8 @@ const MyBookings = () => {
                                                 ride: details.ride,
                                                 bookingId: details.id,
                                                 bookingDetails: { seats: details.seatsBooked },
-                                                transactionId: 'VIEW_RECEIPT'
+                                                transactionId: 'VIEW_RECEIPT',
+                                                paymentMethod: details.paymentMethod
                                             }
                                         });
                                     }}

@@ -1,7 +1,8 @@
 import axios from 'axios';
+import { API_URL } from '@/config';
 
 // Set default base URL for the backend
-axios.defaults.baseURL = 'http://localhost:8081/api';
+axios.defaults.baseURL = API_URL;
 
 // Add auth token to all requests
 axios.interceptors.request.use(

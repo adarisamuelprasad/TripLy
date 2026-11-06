@@ -1,6 +1,7 @@
 import axios from './axiosConfig';
+import { API_URL } from '@/config';
 
-const API = 'http://localhost:8081/api';
+const API = API_URL;
 
 export type TripStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type TrackingViewer = 'DRIVER' | 'PASSENGER' | 'PUBLIC';

@@ -105,14 +105,21 @@ public class RideService {
         return rideRepository.save(ride);
     }
 
-    @Cacheable(value = "rides", key = "#source + '-' + #destination + '-' + (#date != null ? #date.toString() : 'nodate') + '-' + #minFare + '-' + #maxFare + '-' + #vehicleModel")
+    /**
+     * Matches upcoming rides with a free seat whose endpoints either contain the
+     * searched place names or lie within 25 km of them. Not cached: seat counts
+     * change on every booking. Geocoding is cached in GoogleMapsService instead.
+     */
     public List<Ride> searchRide(String source, String destination, java.time.LocalDateTime date,
             Double minFare, Double maxFare, String vehicleModel) {
-        
-        final double[] searchSourceCoords = googleMapsService.getCoordinates(source);
-        final double[] searchDestCoords = googleMapsService.getCoordinates(destination);
 
-        List<Ride> allRides = rideRepository.findAll();
+        final boolean anySource = source == null || source.isBlank();
+        final boolean anyDest = destination == null || destination.isBlank();
+        final double[] searchSourceCoords = anySource ? null : googleMapsService.getCoordinates(source);
+        final double[] searchDestCoords = anyDest ? null : googleMapsService.getCoordinates(destination);
+
+        List<Ride> allRides = rideRepository.findByDepartureTimeAfterAndAvailableSeatsGreaterThan(
+                java.time.LocalDateTime.now(), 0);
 
         return allRides.stream()
                 .filter(r -> {
@@ -122,6 +129,7 @@ public class RideService {
                     return true;
                 })
                 .filter(r -> {
+                    if (anySource) return true;
                     // Match source: exact/contains or proximity (25km)
                     boolean sourceMatched = r.getSource().toLowerCase().contains(source.toLowerCase()) || 
                                              source.toLowerCase().contains(r.getSource().toLowerCase());
@@ -134,6 +142,7 @@ public class RideService {
                     return sourceMatched;
                 })
                 .filter(r -> {
+                    if (anyDest) return true;
                     // Match destination: exact/contains or proximity (25km)
                     boolean destMatched = r.getDestination().toLowerCase().contains(destination.toLowerCase()) || 
                                            destination.toLowerCase().contains(r.getDestination().toLowerCase());
@@ -149,12 +158,14 @@ public class RideService {
                 .filter(r -> maxFare == null || r.getFarePerSeat() <= maxFare)
                 .filter(r -> vehicleModel == null || r.getVehicleModel() != null
                         && r.getVehicleModel().toLowerCase().contains(vehicleModel.toLowerCase()))
+                .sorted(java.util.Comparator.comparing(Ride::getDepartureTime))
                 .toList();
     }
 
-    @Cacheable(value = "rides", key = "'all'")
+    /** Upcoming rides with seats left, soonest first. */
     public List<Ride> findAll() {
-        return rideRepository.findAll();
+        return rideRepository.findByDepartureTimeAfterAndAvailableSeatsGreaterThan(java.time.LocalDateTime.now(), 0)
+                .stream().sorted(java.util.Comparator.comparing(Ride::getDepartureTime)).toList();
     }
 
     private double haversine(double lat1, double lon1, double lat2, double lon2) {

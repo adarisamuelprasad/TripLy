@@ -38,7 +38,8 @@ public class JwtFilter extends OncePerRequestFilter {
                 String email = claims.getSubject();
                 String role = claims.get("role", String.class);
 
-                if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                // Refresh tokens carry no role claim and must not work as access tokens.
+                if (email != null && role != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                     SimpleGrantedAuthority authority =
                             role != null ? new SimpleGrantedAuthority(role) : null;
                     List<SimpleGrantedAuthority> authorities =

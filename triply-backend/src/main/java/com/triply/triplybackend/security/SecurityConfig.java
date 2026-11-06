@@ -1,6 +1,7 @@
 package com.triply.triplybackend.security;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.cors.CorsConfiguration;
@@ -22,6 +23,10 @@ public class SecurityConfig {
 
     @Autowired
     private JwtUtil jwtUtil;
+
+    /** Comma-separated origin patterns, e.g. "https://triply.vercel.app,https://*.vercel.app". */
+    @Value("${app.allowed-origins:http://localhost:8080,http://localhost:5173}")
+    private String allowedOrigins;
 
     @Bean
     public BCryptPasswordEncoder encoder() {
@@ -63,9 +68,10 @@ public class SecurityConfig {
                                 "/api/public/**",
                                 "/ws/**",
                                 "/api/rides",
+                                "/api/rides/search",
                                 "/api/upload/**",
                                 "/uploads/**",
-                                "/h2-console/**",
+                                "/actuator/health",
                                 "/error")
                         .permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -82,9 +88,8 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:8080", "http://localhost:4200", "http://localhost:4201",
-                "http://localhost:5173", "http://localhost:8083"));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedOriginPatterns(originPatterns(allowedOrigins));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*")); // Allow all headers
         config.setAllowCredentials(true);
 
@@ -93,4 +98,10 @@ public class SecurityConfig {
         return source;
     }
 
+    public static List<String> originPatterns(String csv) {
+        return java.util.Arrays.stream(csv.split(","))
+                .map(String::trim)
+                .filter(o -> !o.isEmpty())
+                .toList();
+    }
 }

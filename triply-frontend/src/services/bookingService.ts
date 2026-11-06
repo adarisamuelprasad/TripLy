@@ -1,7 +1,8 @@
 import axios from './axiosConfig';
 import { Ride } from './rideService';
+import { API_URL } from '@/config';
 
-const API_BASE = 'http://localhost:8081/api/bookings';
+const API_BASE = `${API_URL}/bookings`;
 
 export interface Booking {
     id: number;
@@ -82,7 +83,7 @@ export const bookingService = {
     },
 
     async cancelBooking(bookingId: number): Promise<Booking> {
-        const response = await axios.post<Booking>(`${API_BASE}/cancel/${bookingId}`);
+        const response = await axios.put<Booking>(`${API_BASE}/${bookingId}/cancel`);
         return response.data;
 
     }

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
     @Index(name = "idx_ride_source_dest", columnList = "source, destination"),
     @Index(name = "idx_ride_departure", columnList = "departureTime")
 })
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class Ride {
 
     @Id

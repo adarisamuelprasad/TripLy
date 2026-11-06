@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import SockJS from 'sockjs-client';
 import { Client } from '@stomp/stompjs';
 import type { TrackingEvent } from '@/services/trackingService';
+import { WS_URL } from '@/config';
 
 export type SocketState = 'connecting' | 'live' | 'offline';
 
@@ -20,7 +21,7 @@ export const useTrackingSocket = (token: string | undefined, onEvent: (e: Tracki
 
         const authToken = localStorage.getItem('triply_token');
         const client = new Client({
-            webSocketFactory: () => new SockJS('http://localhost:8081/ws'),
+            webSocketFactory: () => new SockJS(WS_URL),
             connectHeaders: authToken ? { Authorization: `Bearer ${authToken}` } : {},
             reconnectDelay: 3000,
             heartbeatIncoming: 10000,

@@ -24,17 +24,11 @@ public class ReviewController {
     private UserService userService;
 
     @PostMapping
-    public ResponseEntity<?> addReview(@RequestBody ReviewRequest request) {
-        try {
-            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-            String email = authentication.getName();
-            User reviewer = userService.find(email).orElseThrow(() -> new RuntimeException("User not found"));
-
-            Review review = reviewService.addReview(reviewer.getId(), request);
-            return ResponseEntity.ok(review);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<Review> addReview(@RequestBody ReviewRequest request, java.security.Principal principal) {
+        User reviewer = userService.find(principal.getName())
+                .orElseThrow(() -> new com.triply.triplybackend.exception.ApiException(
+                        org.springframework.http.HttpStatus.UNAUTHORIZED, "User not found"));
+        return ResponseEntity.ok(reviewService.addReview(reviewer.getId(), request));
     }
 
     @GetMapping("/user/{userId}")

@@ -63,6 +63,10 @@ public class UserService {
         }
 
         User user = verificationToken.getUser();
+        com.triply.triplybackend.demo.DemoAccounts.forbidPasswordChange(user);
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
+        }
         user.setPassword(encoder.encode(newPassword));
         repo.save(user);
 

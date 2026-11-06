@@ -7,7 +7,7 @@ interface BookingCardProps {
   booking: {
     id: number;
     seatsBooked: number;
-    status: "CONFIRMED" | "PENDING" | "CANCELLED" | "COMPLETED" | "APPROVED" | "REJECTED";
+    status: "CONFIRMED" | "PENDING" | "CANCELLED" | "COMPLETED" | "APPROVED" | "REJECTED" | "EXPIRED";
     fareAmount?: number;
     ride: {
       id: number;
@@ -44,9 +44,10 @@ const statusHint: Partial<Record<BookingCardProps["booking"]["status"], string>>
 const BookingCard = ({ booking, onCancel, onViewDetails, onRate, onPay, onChat, tripStatus }: BookingCardProps) => {
   const departure = booking.ride.departureTime ? new Date(booking.ride.departureTime) : null;
   const fare = booking.fareAmount ?? (booking.ride.farePerSeat ? booking.ride.farePerSeat * booking.seatsBooked : undefined);
-  const isClosed = booking.status === "CANCELLED" || booking.status === "REJECTED";
+  const isClosed = booking.status === "CANCELLED" || booking.status === "REJECTED" || booking.status === "EXPIRED";
   const canCancel = !isClosed && booking.status !== "COMPLETED" && !!onCancel;
-  const counterpart = booking.passenger?.name ?? booking.ride.driver?.name;
+  // Shown to the passenger, so the person on the card is the driver.
+  const counterpart = booking.ride.driver?.name ?? booking.passenger?.name;
   const isLive = tripStatus === "IN_PROGRESS";
   const canTrack = (booking.status === "APPROVED" || booking.status === "CONFIRMED") && tripStatus !== "COMPLETED";
   const hasActions =

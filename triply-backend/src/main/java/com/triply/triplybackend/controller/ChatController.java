@@ -94,7 +94,6 @@ public class ChatController {
 
     @GetMapping("/api/chat/history")
     @ResponseBody
-    @CrossOrigin(origins = "*")
     public ResponseEntity<?> getChatHistory(
             @RequestParam Long rideId,
             @RequestParam String otherUserEmail,

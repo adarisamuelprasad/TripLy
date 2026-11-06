@@ -10,4 +10,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     // Find payments where the associated booking's ride's driver has the given ID
     java.util.List<Payment> findByBooking_Ride_Driver_Id(Long driverId);
+
+    java.util.List<Payment> findByBooking_Id(Long bookingId);
+
+    java.util.Optional<Payment> findFirstByTransactionId(String transactionId);
 }
