@@ -35,8 +35,10 @@ export const useWebSockets = () => {
                 newClient.subscribe('/user/queue/notifications', (message) => {
                     try {
                         const notification = JSON.parse(message.body);
-                        toast(notification.message || 'New update!', {
-                            description: notification.type?.replace(/_/g, ' ') || 'Notification',
+                        // Announcements carry their own title; everything else is labelled by its type.
+                        const isAnnouncement = notification.type === 'ANNOUNCEMENT' && notification.data?.title;
+                        toast(isAnnouncement ? notification.data.title : notification.message || 'New update!', {
+                            description: isAnnouncement ? notification.message : notification.type?.replace(/_/g, ' ') || 'Notification',
                         });
                         window.dispatchEvent(new CustomEvent('triply_notification', { detail: notification }));
                     } catch (e) {

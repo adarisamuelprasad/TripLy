@@ -109,6 +109,11 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.tx = tx;
     }
 
+    /** False when the server runs with app.demo.enabled=false (no demo accounts are seeded). */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
     @Override
     public void run(ApplicationArguments args) {
         if (!enabled) {
@@ -215,8 +220,9 @@ public class DemoDataSeeder implements ApplicationRunner {
                 Route route = ROUTES.get(n);
                 User driver = drivers.get(n % drivers.size());
                 LocalDateTime departure = LocalDateTime.of(today.plusDays(day), SLOTS[slot]);
+                // A slot an admin cancelled gets a fresh ride on the next refresh.
                 boolean exists = rides.findByDriverId(driver.getId()).stream()
-                        .anyMatch(r -> departure.equals(r.getDepartureTime()));
+                        .anyMatch(r -> !r.getCancelled() && departure.equals(r.getDepartureTime()));
                 if (!exists) {
                     newRide(driver, route, departure);
                     created++;
@@ -267,6 +273,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private List<Ride> upcoming(User driver) {
         LocalDateTime now = LocalDateTime.now();
         return rides.findByDriverId(driver.getId()).stream()
+                .filter(r -> !r.getCancelled())
                 .filter(r -> r.getDepartureTime() != null && r.getDepartureTime().isAfter(now))
                 .sorted(java.util.Comparator.comparing(Ride::getDepartureTime))
                 .toList();

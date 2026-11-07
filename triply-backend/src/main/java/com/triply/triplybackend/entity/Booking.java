@@ -141,4 +141,23 @@ public class Booking {
     public void setDistanceKm(Double distanceKm) {
         this.distanceKm = distanceKm;
     }
+
+    /** When the seat was requested, for the admin console. Null for rows created before the column existed. */
+    @Column(updatable = false)
+    private java.time.LocalDateTime createdAt;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) {
+            createdAt = java.time.LocalDateTime.now();
+        }
+    }
+
+    public java.time.LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(java.time.LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
 }

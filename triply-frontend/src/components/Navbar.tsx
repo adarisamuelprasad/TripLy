@@ -278,6 +278,9 @@ const Navbar = () => {
                             {new Date(n.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                           </span>
                         </div>
+                        {n.type === "ANNOUNCEMENT" && n.data?.title && (
+                          <p className="text-sm font-semibold text-foreground">{n.data.title}</p>
+                        )}
                         <p className="text-sm text-foreground">{n.message}</p>
                       </div>
                     ))

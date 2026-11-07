@@ -60,8 +60,11 @@ const strangerWs = await connect(stranger.token, strangerBox);
 const refreshWs = await connect(rider.refreshToken, refreshBox);
 await sleep(500);
 
-// A future ride of the demo driver with room for the test.
-const myRides = (await req('GET', '/api/rides/my-rides', undefined, driver.token)).json.data;
+// A future, untouched ride of the demo driver with room for the test (the API suite may have
+// cancelled or run some of them already).
+const allMine = (await req('GET', '/api/rides/my-rides', undefined, driver.token)).json.data;
+const tripStatus = (await req('GET', `/api/tracking/status?rideIds=${allMine.map((r) => r.id).join(',')}`, undefined, driver.token)).json || {};
+const myRides = allMine.filter((r) => !r.cancelled && (tripStatus[r.id] ?? 'SCHEDULED') === 'SCHEDULED');
 const ride = myRides
   .filter((r) => r.availableSeats >= 3 && new Date(r.departureTime) > new Date())
   .sort((a, b) => b.departureTime.localeCompare(a.departureTime))[0];
@@ -147,6 +150,17 @@ const later = (await req('POST', '/api/bookings/book', { rideId: other.id, seats
 await req('PUT', `/api/bookings/${later.id}/cancel`, undefined, rider.token);
 await sleep(1200);
 check('driver gets RIDE_CANCELLED when a passenger cancels', has(driverBox, (m) => m.type === 'RIDE_CANCELLED'), JSON.stringify(driverBox.map((m) => m.type)));
+
+// ------------------------------------------------------------ announcements
+const admin = await login('demo.admin@triply.app');
+const sent = (await req('POST', '/api/admin/announcements', { title: 'Heads up', message: 'Fog on the Hyderabad ring road tonight.', audience: 'DRIVERS' }, admin.token)).json;
+await sleep(1500);
+const heard = driverBox.find((m) => m.type === 'ANNOUNCEMENT');
+check('drivers get an admin announcement live', heard?.data?.title === 'Heads up' && heard?.data?.announcementId === sent?.id, JSON.stringify(heard));
+check('a passenger is left out of a drivers-only announcement', !has(riderBox, (m) => m.type === 'ANNOUNCEMENT'));
+await req('POST', '/api/admin/announcements', { title: 'Everyone', message: 'New routes added this week.', audience: 'ALL' }, admin.token);
+await sleep(1500);
+check('the demo admin\'s announcement never reaches a real account', !has(riderBox, (m) => m.type === 'ANNOUNCEMENT') && !has(strangerBox, (m) => m.type === 'ANNOUNCEMENT'));
 
 [driverWs, riderWs, strangerWs, refreshWs, viewer].forEach((c) => c.deactivate());
 const passed = results.filter(Boolean).length;

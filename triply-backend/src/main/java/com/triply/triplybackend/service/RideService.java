@@ -138,6 +138,7 @@ public class RideService {
                 java.time.LocalDateTime.now(), 0);
 
         return allRides.stream()
+                .filter(r -> !r.getCancelled())
                 .filter(r -> {
                     if (date != null) {
                         return r.getDepartureTime().toLocalDate().equals(date.toLocalDate());
@@ -181,7 +182,8 @@ public class RideService {
     /** Upcoming rides with seats left, soonest first. */
     public List<Ride> findAll() {
         return rideRepository.findByDepartureTimeAfterAndAvailableSeatsGreaterThan(java.time.LocalDateTime.now(), 0)
-                .stream().sorted(java.util.Comparator.comparing(Ride::getDepartureTime)).toList();
+                .stream().filter(r -> !r.getCancelled())
+                .sorted(java.util.Comparator.comparing(Ride::getDepartureTime)).toList();
     }
 
     private double haversine(double lat1, double lon1, double lat2, double lon2) {
@@ -211,6 +213,10 @@ public class RideService {
 
         if (!ride.getDriver().getId().equals(driver.getId())) {
             throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "You do not have permission to update this ride");
+        }
+        if (ride.getCancelled()) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.CONFLICT,
+                    "This ride was cancelled");
         }
 
         if (req.getFarePerSeat() < 0 || req.getAvailableSeats() < 0 || req.getAvailableSeats() > 7) {

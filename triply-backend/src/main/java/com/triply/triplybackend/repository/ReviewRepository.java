@@ -7,6 +7,8 @@ import java.util.List;
 public interface ReviewRepository extends JpaRepository<Review, Long> {
     List<Review> findByRevieweeId(Long revieweeId);
 
+    List<Review> findByReviewerId(Long reviewerId);
+
     List<Review> findByRideId(Long rideId);
 
     // Helper to check if a user has already reviewed a ride target?

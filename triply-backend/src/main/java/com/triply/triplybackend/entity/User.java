@@ -199,4 +199,23 @@ public class User {
     public void setDemoAccount(Boolean demoAccount) {
         this.demoAccount = demoAccount;
     }
+
+    /** Sign-up time, for the admin console. Null for accounts created before the column existed. */
+    @Column(updatable = false)
+    private java.time.LocalDateTime createdAt;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) {
+            createdAt = java.time.LocalDateTime.now();
+        }
+    }
+
+    public java.time.LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(java.time.LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
 }

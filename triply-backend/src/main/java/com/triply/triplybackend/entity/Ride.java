@@ -242,4 +242,43 @@ public class Ride {
     public void setReviews(java.util.List<Review> reviews) {
         this.reviews = reviews;
     }
+
+    /** When the driver posted it, for the admin console. Null for rows created before the column existed. */
+    @Column(updatable = false)
+    private LocalDateTime createdAt;
+
+    /** Cancelled by an admin: hidden from search, can't be booked or started. Null on old rows means false. */
+    private Boolean cancelled = false;
+    private LocalDateTime cancelledAt;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public Boolean getCancelled() {
+        return Boolean.TRUE.equals(cancelled);
+    }
+
+    public void setCancelled(Boolean cancelled) {
+        this.cancelled = cancelled;
+    }
+
+    public LocalDateTime getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public void setCancelledAt(LocalDateTime cancelledAt) {
+        this.cancelledAt = cancelledAt;
+    }
 }

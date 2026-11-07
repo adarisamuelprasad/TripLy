@@ -76,6 +76,9 @@ public class BookingService {
         if (ride.getDriver().getId().equals(passenger.getId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "You can't book your own ride");
         }
+        if (ride.getCancelled()) {
+            throw new ApiException(HttpStatus.CONFLICT, "This ride has been cancelled");
+        }
         if (ride.getDepartureTime() != null && ride.getDepartureTime().isBefore(LocalDateTime.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This ride has already departed");
         }

@@ -33,6 +33,27 @@ public final class DemoAccounts {
         }
     }
 
+    /** Part of the demo world: one of the three logins, or a seeded sample user. */
+    public static boolean isDemoWorld(User user) {
+        return user != null && (isDemoLogin(user) || user.isDemoAccount());
+    }
+
+    /**
+     * Throws unless {@code admin} may act on records involving these people (cancel a ride or booking,
+     * end a trip, edit a ride, delete a review). The public demo admin is limited to demo-world data,
+     * so anyone trying the demo can't touch what real users booked. A real admin has no such limit.
+     */
+    public static void checkAdminMayTouch(User admin, java.util.Collection<User> involved) {
+        if (!isDemoLogin(admin)) {
+            return;
+        }
+        for (User u : involved) {
+            if (u != null && !isDemoWorld(u)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "The demo admin can only manage sample data");
+            }
+        }
+    }
+
     /** Throws unless {@code admin} may modify {@code target}. */
     public static void checkAdminMayModify(User admin, User target) {
         if (isDemoLogin(target)) {

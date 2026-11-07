@@ -500,6 +500,263 @@ big, ctype = multipart("big.png", png_bytes() + b"\x00" * (6 * 1024 * 1024), "im
 s, _, _ = call("POST", "/api/upload", raw=big, ctype=ctype)
 check("uploads over 5 MB are refused", s == 413, s)
 
+# =====================================================================
+# Admin console: platform controls, and the public demo admin's limits.
+# =====================================================================
+import time
+
+HOLD_OR_DONE = ("PENDING", "APPROVED", "CONFIRMED", "COMPLETED")
+admin_get = lambda p: js(call("GET", p, token=at)[1])
+
+new_admin = [("GET", "/api/admin/overview"), ("GET", f"/api/admin/users/{demo_p['id']}/details"),
+             ("PUT", "/api/admin/rides/1"), ("POST", "/api/admin/rides/1/cancel"), ("POST", "/api/admin/bookings/1/cancel"),
+             ("GET", "/api/admin/trips/live"), ("POST", "/api/admin/trips/1/complete"), ("GET", "/api/admin/reviews"),
+             ("DELETE", "/api/admin/reviews/1"), ("POST", "/api/admin/announcements"), ("GET", "/api/admin/announcements"),
+             ("POST", "/api/admin/demo/refresh"), ("GET", "/api/admin/system")]
+leaks = [(m, p, who) for m, p in new_admin for who, tok in (("passenger", pt), ("driver", dt))
+         if call(m, p, token=tok, body={} if m in ("PUT", "POST") else None)[0] != 403]
+check("passengers and drivers get 403 on every admin console endpoint", not leaks, leaks)
+
+
+def demo_world_ride(pred):
+    """A ride whose driver and seat holders are all demo-world, so the demo admin may act on it."""
+    all_rides = admin_get("/api/admin/rides") or []
+    all_bookings = admin_get("/api/admin/bookings") or []
+    for r in sorted(all_rides, key=lambda r: r["departureTime"]):
+        if not pred(r):
+            continue
+        holders = [b for b in all_bookings if b["ride"]["id"] == r["id"] and b["status"] in HOLD_OR_DONE]
+        if r["driver"].get("demoAccount") and all(b["passenger"].get("demoAccount") for b in holders):
+            return r, holders
+    return None, []
+
+
+def future(r):
+    return r["departureTime"] > datetime.now().isoformat() and not r.get("cancelled")
+
+
+# ------------------------------------------------------------ overview
+s, c, _ = call("GET", "/api/admin/overview", token=at)
+ov = js(c) or {}
+check("overview has every section", s == 200 and all(k in ov for k in ("users", "rides", "bookings", "payments", "attention", "recent")),
+      (s, c[:200]))
+everyone = admin_get("/api/admin/users") or []
+statuses = {"PENDING", "APPROVED", "CONFIRMED", "COMPLETED", "REJECTED", "CANCELLED", "EXPIRED"}
+check("overview counts add up",
+      ov["users"]["total"] == len(everyone) and set(ov["bookings"]["byStatus"]) == statuses
+      and sum(ov["bookings"]["byStatus"].values()) == ov["bookings"]["total"]
+      and ov["users"]["drivers"] + ov["users"]["passengers"] + ov["users"]["admins"] == ov["users"]["total"],
+      (ov.get("users"), ov.get("bookings")))
+check("overview ride and payment figures are numbers",
+      all(isinstance(ov["rides"][k], int) for k in ("total", "upcoming", "live", "completed", "cancelled"))
+      and all(isinstance(ov["payments"][k], (int, float)) for k in ("collected", "pendingCash", "refunded", "count")),
+      (ov.get("rides"), ov.get("payments")))
+recent = ov.get("recent") or []
+check("recent activity is newest first, at most 15",
+      0 < len(recent) <= 15 and [e["at"] for e in recent] == sorted((e["at"] for e in recent), reverse=True)
+      and all(e["kind"] in ("SIGNUP", "BOOKING", "PAYMENT", "RIDE", "REVIEW") and e["text"] for e in recent), recent[:3])
+attention = ov.get("attention") or []
+check("needs-attention list is well formed (e2e drivers are unverified)",
+      len(attention) <= 8 and any(a["kind"] == "UNVERIFIED_DRIVER" for a in attention)
+      and all(a["kind"] in ("UNVERIFIED_DRIVER", "BLOCKED_USER", "PENDING_SOON", "STALE_TRIP") and a["text"] for a in attention),
+      attention)
+
+# --------------------------------------------------------- user details
+s, c, _ = call("GET", f"/api/admin/users/{demo_p['id']}/details", token=at)
+det = js(c) or {}
+check("user details: profile with wallet, rides, bookings, payments and reviews",
+      s == 200 and det.get("user", {}).get("email") == "demo.passenger@triply.app" and "walletBalance" in det.get("user", {})
+      and all(k in det for k in ("ridesAsDriver", "bookings", "payments", "reviewsReceived", "reviewsGiven"))
+      and len(det["bookings"]) >= 2 and len(det["payments"]) >= 1, (s, list(det.keys())))
+check("user details carry no password hashes", b"$2a$" not in c)
+vikram = next(u for u in everyone if u["email"] == "vikram.sample@triply.app")
+vd = admin_get(f"/api/admin/users/{vikram['id']}/details") or {}
+check("driver details list their rides and the reviews they received",
+      len(vd.get("ridesAsDriver", [])) >= 1 and len(vd.get("reviewsReceived", [])) >= 1, {k: len(v) for k, v in vd.items() if isinstance(v, list)})
+s, _, _ = call("GET", "/api/admin/users/99999999/details", token=at)
+check("details of a missing user is 404", s == 404, s)
+
+# ------------------------------------------------------------ edit ride
+vr, _ = demo_world_ride(lambda r: future(r) and r["driver"]["email"] == "vikram.sample@triply.app")
+check("found a sample ride the demo admin may manage", vr is not None)
+if vr:
+    s, c, _ = call("PUT", f"/api/admin/rides/{vr['id']}", token=at, body={"farePerSeat": 999, "availableSeats": 2})
+    check("admin edits a sample ride's fare and seats",
+          s == 200 and (js(c) or {}).get("farePerSeat") == 999 and (js(c) or {}).get("availableSeats") == 2, (s, c[:160]))
+    for bad, why in (({"farePerSeat": -1}, "negative fare"), ({"availableSeats": 9}, "9 seats"),
+                     ({"departureTime": past}, "departure in the past")):
+        s, _, _ = call("PUT", f"/api/admin/rides/{vr['id']}", token=at, body=bad)
+        check(f"ride edit rejects a {why}", s == 400, s)
+    call("PUT", f"/api/admin/rides/{vr['id']}", token=at, body={"farePerSeat": vr["farePerSeat"], "availableSeats": vr["availableSeats"]})
+s, _, _ = call("PUT", f"/api/admin/rides/{rid2}", token=at, body={"farePerSeat": 1})
+check("demo admin can't edit a real driver's ride", s == 403, s)
+
+# ------------------------------------------------- cancel a ride (refunds)
+paid_ride = approved["ride"]["id"] if approved else None
+pr, holders = demo_world_ride(lambda r: r["id"] == paid_ride)
+check("the demo passenger's paid ride is sample data", pr is not None and any(h["status"] == "CONFIRMED" for h in holders),
+      [h["status"] for h in holders])
+if pr:
+    s, c, _ = call("POST", f"/api/admin/rides/{pr['id']}/cancel", token=at, body={"reason": "Driver unwell"})
+    res = js(c) or {}
+    check("admin cancels a ride: bookings cancelled and card fare refunded",
+          s == 200 and res.get("rideId") == pr["id"] and res.get("cancelledBookings", 0) >= 1
+          and res.get("refunded", 0) >= approved["fareAmount"] - 0.01, (s, c[:200]))
+    public_ids = [r["id"] for r in (js(call("GET", "/api/rides")[1]) or {}).get("data") or []]
+    found = [r["id"] for r in (js(call("GET", f"/api/rides/search?source={pr['source']}&destination={pr['destination']}")[1]) or {}).get("data") or []]
+    check("a cancelled ride disappears from the public list and search", pr["id"] not in public_ids and pr["id"] not in found)
+    s, _, _ = call("POST", "/api/bookings/book", token=register()[1], body={"rideId": pr["id"], "seatsBooked": 1})
+    check("a cancelled ride can't be booked", s == 409, s)
+    s, c, _ = call("GET", f"/api/tracking/status?rideIds={pr['id']}", token=pt)
+    check("trip status of a cancelled ride is CANCELLED", (js(c) or {}).get(str(pr["id"])) == "CANCELLED", c[:100])
+    mine = next((b for b in js(call("GET", "/api/bookings/my", token=pt)[1]) or [] if b["id"] == approved["id"]), {})
+    hist = js(call("GET", "/api/payments/history", token=pt)[1]) or []
+    check("the passenger's booking is cancelled and the payment refunded",
+          mine.get("status") == "CANCELLED" and any(h.get("status") == "REFUNDED" and h["booking"]["id"] == approved["id"] for h in hist),
+          (mine.get("status"), [h.get("status") for h in hist]))
+    s, _, _ = call("POST", f"/api/admin/rides/{pr['id']}/cancel", token=at)
+    check("cancelling a ride twice is 409", s == 409, s)
+s, _, _ = call("POST", f"/api/admin/rides/{rid2}/cancel", token=at)
+check("demo admin can't cancel a real driver's ride", s == 403, s)
+def demo_driver_ride(days):
+    """A fresh ride posted by the demo driver (demo-world data), so these checks never depend on leftovers."""
+    when = (datetime.now() + timedelta(days=days)).replace(hour=7, minute=15, second=0, microsecond=0).isoformat()
+    body = {"source": "Hyderabad", "destination": "Warangal", "departureTime": when, "availableSeats": 3, "farePerSeat": 240,
+            "sourceLat": 17.385, "sourceLng": 78.4867, "destLat": 17.9689, "destLng": 79.5941}
+    return ((js(call("POST", "/api/rides/post", token=dt, body=body)[1]) or {}).get("data") or None)
+
+
+rahul_free = demo_driver_ride(5)
+if rahul_free:
+    call("POST", f"/api/admin/rides/{rahul_free['id']}/cancel", token=at)
+    s, _, _ = call("POST", f"/api/tracking/rides/{rahul_free['id']}/start", token=dt)
+    check("a cancelled ride can't be started", s == 409, s)
+    mr = next(r for r in (js(call("GET", "/api/rides/my-rides", token=dt)[1]) or {})["data"] if r["id"] == rahul_free["id"])
+    check("the driver sees the ride marked cancelled", mr.get("cancelled") is True, mr.get("cancelled"))
+else:
+    check("the demo driver could post a ride to cancel", False)
+
+# ---------------------------------------------------- cancel a booking
+ananya_booking = pending["id"] if pending else None
+seats_before = next((r["availableSeats"] for r in admin_get("/api/admin/rides") or [] if pending and r["id"] == pending["ride"]["id"]), None)
+s, c, _ = call("POST", f"/api/admin/bookings/{ananya_booking}/cancel", token=at, body={"reason": "Duplicate request"})
+check("admin cancels a sample booking", s == 200 and (js(c) or {}).get("status") == "CANCELLED", (s, c[:160]))
+seats_after = next((r["availableSeats"] for r in admin_get("/api/admin/rides") or [] if pending and r["id"] == pending["ride"]["id"]), None)
+check("cancelling the booking frees its seats", seats_before is not None and seats_after == seats_before + pending["seatsBooked"],
+      (seats_before, seats_after))
+s, _, _ = call("POST", f"/api/admin/bookings/{ananya_booking}/cancel", token=at)
+check("cancelling a booking twice is 409", s == 409, s)
+s, _, _ = call("POST", f"/api/admin/bookings/{b3.get('id')}/cancel", token=at)
+check("demo admin can't cancel a real passenger's booking", s == 403, s)
+done_demo = next((b for b in js(call("GET", "/api/bookings/my", token=pt)[1]) or [] if b["status"] == "COMPLETED"), None)
+s, _, _ = call("POST", f"/api/admin/bookings/{done_demo['id']}/cancel", token=at)
+check("a completed booking can't be cancelled (409)", s == 409, s)
+s, _, _ = call("POST", "/api/admin/bookings/99999999/cancel", token=at)
+check("cancelling a missing booking is 404", s == 404, s)
+
+# ------------------------------------------------------------ live trips
+trip_ride = demo_driver_ride(6)
+if trip_ride:
+    call("POST", f"/api/tracking/rides/{trip_ride['id']}/start", token=dt)
+    call("POST", f"/api/tracking/rides/{trip_ride['id']}/location", token=dt, body={"lat": 17.2, "lng": 78.6, "heading": 90})
+    s, c, _ = call("GET", "/api/admin/trips/live", token=at)
+    live = js(c) or []
+    row = next((t for t in live if t["rideId"] == trip_ride["id"]), None)
+    keys = {"rideId", "source", "destination", "departureTime", "driverName", "driverPhone", "vehicle", "startedAt",
+            "currentLat", "currentLng", "heading", "lastLocationAt", "passengers", "shareToken"}
+    check("live trips list the trip with its position", s == 200 and row is not None and keys <= set(row)
+          and abs(row["currentLat"] - 17.2) < 1e-6, (s, row))
+    s, c, _ = call("POST", f"/api/admin/trips/{trip_ride['id']}/complete", token=at)
+    check("admin ends a live sample trip", s == 200 and (js(c) or {}).get("status") == "COMPLETED", (s, c[:160]))
+    check("an ended trip leaves the live list", all(t["rideId"] != trip_ride["id"] for t in admin_get("/api/admin/trips/live") or []))
+    s, _, _ = call("POST", f"/api/admin/trips/{trip_ride['id']}/complete", token=at)
+    check("ending a trip that isn't live is 409", s == 409, s)
+else:
+    check("the demo driver could post a ride for the live-trip test", False)
+
+# A real trip, start to finish, departing seconds from now (server clock), to give a real review.
+srv = admin_get("/api/admin/system") or {}
+server_now = datetime.fromisoformat(srv.get("serverTime", datetime.now().isoformat()))
+soon = (server_now + timedelta(seconds=8)).replace(microsecond=0)
+s, c, _ = call("POST", "/api/rides/post", token=drv_token, body={**ride_body, "departureTime": soon.isoformat(), "farePerSeat": 200})
+real_ride = ((js(c) or {}).get("data") or {}).get("id")
+p6_email, p6, _ = register()
+b6 = js(call("POST", "/api/bookings/book", token=p6, body={"rideId": real_ride, "seatsBooked": 1})[1]) or {}
+call("PUT", f"/api/bookings/{b6.get('id')}/respond?status=APPROVED", token=drv_token)
+call("POST", f"/api/bookings/{b6.get('id')}/pay", token=p6, body={"paymentMethod": "CASH"})
+call("POST", f"/api/tracking/rides/{real_ride}/start", token=drv_token)
+s, _, _ = call("POST", f"/api/admin/trips/{real_ride}/complete", token=at)
+check("demo admin can't end a real driver's trip", s == 403, s)
+call("POST", f"/api/tracking/rides/{real_ride}/complete", token=drv_token)
+time.sleep(max(0.0, (soon - datetime.fromisoformat((admin_get("/api/admin/system") or {})["serverTime"])).total_seconds()) + 1.5)
+s, c, _ = call("POST", "/api/reviews", token=p6, body={"rideId": real_ride, "revieweeId": driver_id, "rating": 4, "comment": "Fine"})
+check("a real passenger reviews a real driver", s == 200, (s, c[:160]))
+real_review = (js(c) or {}).get("id")
+
+# --------------------------------------------------------------- reviews
+s, c, _ = call("GET", "/api/admin/reviews", token=at)
+revs = js(c) or []
+check("admin lists every review, newest first",
+      s == 200 and len(revs) >= 3 and [r["createdAt"] for r in revs] == sorted((r["createdAt"] for r in revs), reverse=True)
+      and {"id", "rating", "comment", "createdAt", "reviewer", "reviewee", "ride"} <= set(revs[0])
+      and {"id", "name", "role"} <= set(revs[0]["reviewee"]) and {"id", "source", "destination", "departureTime"} <= set(revs[0]["ride"]),
+      (s, c[:200]))
+check("review list carries no emails or phone numbers", b"@" not in c and b"phone" not in c, c[:200])
+vik_reviews = [r for r in revs if r["reviewee"]["id"] == vikram["id"]]
+if vik_reviews:
+    gone = vik_reviews[0]
+    s, _, _ = call("DELETE", f"/api/admin/reviews/{gone['id']}", token=at)
+    check("admin deletes a sample review", s == 204, s)
+    left = [r["rating"] for r in vik_reviews[1:]]
+    v_after = next(u for u in admin_get("/api/admin/users") or [] if u["id"] == vikram["id"])
+    expect = (sum(left) / len(left)) if left else 0.0
+    check("the driver's rating is recalculated without it",
+          v_after["reviewCount"] == len(left) and abs((v_after["averageRating"] or 0) - expect) < 1e-6,
+          (v_after["reviewCount"], v_after["averageRating"], left))
+else:
+    check("found a sample review to delete", False)
+s, _, _ = call("DELETE", f"/api/admin/reviews/{real_review}", token=at)
+check("demo admin can't delete a real user's review", s == 403, s)
+s, _, _ = call("DELETE", "/api/admin/reviews/99999999", token=at)
+check("deleting a missing review is 404", s == 404, s)
+
+# --------------------------------------------------------- announcements
+everyone = admin_get("/api/admin/users") or []
+reachable = [u for u in everyone if u["role"] != "ROLE_ADMIN" and not u.get("blocked")]
+demo_reach = [u for u in reachable if u.get("demoAccount")]
+s, c, _ = call("POST", "/api/admin/announcements", token=at,
+               body={"title": "Road closure", "message": "NH65 is closed near Suryapet tonight.", "audience": "ALL"})
+ann = js(c) or {}
+check("admin sends an announcement", s == 200 and {"id", "title", "message", "audience", "recipients", "createdAt", "sentBy"} <= set(ann),
+      (s, c[:200]))
+check("the demo admin's announcement reaches only sample accounts",
+      ann.get("recipients") == len(demo_reach) and len(demo_reach) < len(reachable), (ann.get("recipients"), len(demo_reach), len(reachable)))
+s, c, _ = call("POST", "/api/admin/announcements", token=at,
+               body={"title": "Drivers", "message": "Please update your car photos.", "audience": "DRIVERS"})
+check("an announcement to drivers reaches only drivers",
+      s == 200 and (js(c) or {}).get("recipients") == len([u for u in demo_reach if u["role"] == "ROLE_DRIVER"]), (s, c[:160]))
+for bad, why in (({"title": "", "message": "x", "audience": "ALL"}, "an empty title"),
+                 ({"title": "x" * 81, "message": "x", "audience": "ALL"}, "an 81-character title"),
+                 ({"title": "x", "message": "x" * 501, "audience": "ALL"}, "a 501-character message"),
+                 ({"title": "x", "message": "x", "audience": "EVERYONE"}, "an unknown audience")):
+    s, _, _ = call("POST", "/api/admin/announcements", token=at, body=bad)
+    check(f"announcement with {why} is rejected", s == 400, s)
+hist = admin_get("/api/admin/announcements") or []
+check("announcement history is newest first", len(hist) >= 2 and hist[0]["title"] == "Drivers" and hist[1]["title"] == "Road closure",
+      [h.get("title") for h in hist[:3]])
+
+# ------------------------------------------------------- system and demo
+s, c, _ = call("GET", "/api/admin/system", token=at)
+sysinfo = js(c) or {}
+check("system status", s == 200 and sysinfo.get("paymentsMode") in ("demo", "stripe-test") and sysinfo.get("database") == "UP"
+      and sysinfo.get("demoData") is True and isinstance(sysinfo.get("uptimeSeconds"), int)
+      and {"javaVersion", "serverTime", "timezone", "liveTrips"} <= set(sysinfo), (s, c[:200]))
+s, c, _ = call("POST", "/api/admin/demo/refresh", token=at)
+check("admin refreshes the demo data", s == 200 and (js(c) or {}).get("ok") is True, (s, c[:160]))
+my_now = js(call("GET", "/api/bookings/my", token=pt)[1]) or []
+check("refreshing restores the demo passenger's booking awaiting payment",
+      any(b["status"] == "APPROVED" for b in my_now), [b["status"] for b in my_now])
+
 passed = sum(1 for ok, _ in results if ok)
 print(f"\n{passed}/{len(results)} checks passed")
 sys.exit(0 if passed == len(results) else 1)

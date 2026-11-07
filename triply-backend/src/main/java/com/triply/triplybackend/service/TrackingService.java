@@ -99,6 +99,9 @@ public class TrackingService {
     public Map<String, Object> startTrip(Long rideId, String email) {
         Ride ride = findRide(rideId);
         requireDriver(ride, email);
+        if (ride.getCancelled()) {
+            throw new ApiException(HttpStatus.CONFLICT, "This ride was cancelled");
+        }
         RideTracking tracking = getOrCreate(rideId);
 
         if (RideTracking.COMPLETED.equals(tracking.getStatus()) || RideTracking.CANCELLED.equals(tracking.getStatus())) {
@@ -151,8 +154,43 @@ public class TrackingService {
     public Map<String, Object> completeTrip(Long rideId, String email) {
         Ride ride = findRide(rideId);
         requireDriver(ride, email);
-        RideTracking tracking = getOrCreate(rideId);
+        return finish(ride, getOrCreate(rideId));
+    }
 
+    // --------------------------------------------------------------- admin
+
+    /** Admin console: ends a trip that is under way, exactly as the driver would. */
+    @Transactional
+    public Map<String, Object> adminCompleteTrip(Long rideId) {
+        Ride ride = findRide(rideId);
+        RideTracking tracking = trackingRepository.findByRideId(rideId).orElse(null);
+        if (tracking == null || !RideTracking.IN_PROGRESS.equals(tracking.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "This trip isn't in progress");
+        }
+        return finish(ride, tracking);
+    }
+
+    /** Admin console: marks a cancelled ride's trip CANCELLED and tells share-link viewers. */
+    @Transactional
+    public void markCancelled(Long rideId) {
+        RideTracking tracking = getOrCreate(rideId);
+        tracking.setStatus(RideTracking.CANCELLED);
+        trackingRepository.save(tracking);
+        broadcast(tracking, "STATUS");
+    }
+
+    @Transactional(readOnly = true)
+    public List<RideTracking> liveTrips() {
+        return trackingRepository.findByStatus(RideTracking.IN_PROGRESS);
+    }
+
+    @Transactional(readOnly = true)
+    public long liveTripCount() {
+        return trackingRepository.countByStatus(RideTracking.IN_PROGRESS);
+    }
+
+    private Map<String, Object> finish(Ride ride, RideTracking tracking) {
+        Long rideId = ride.getId();
         if (!RideTracking.COMPLETED.equals(tracking.getStatus())) {
             tracking.setStatus(RideTracking.COMPLETED);
             tracking.setCompletedAt(LocalDateTime.now());

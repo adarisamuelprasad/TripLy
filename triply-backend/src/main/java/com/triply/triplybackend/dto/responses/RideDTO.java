@@ -18,6 +18,8 @@ public class RideDTO {
     private Double destLng;
     /** Worked out when the ride is posted; the UI shows it next to the route. */
     private Double distanceKm;
+    /** True once an admin has cancelled the ride. */
+    private Boolean cancelled;
 
     private DriverDTO driver;
 
