@@ -1,4 +1,5 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { Loader2, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,7 @@ export const AdminPage = ({
   actions,
   onRefresh,
   refreshing,
+  meta,
   children,
 }: {
   title: string;
@@ -97,6 +99,8 @@ export const AdminPage = ({
   actions?: ReactNode;
   onRefresh?: () => void;
   refreshing?: boolean;
+  /** Small status line under the description, e.g. "Updated 10:31 PM". */
+  meta?: ReactNode;
   children: ReactNode;
 }) => (
   <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -104,6 +108,7 @@ export const AdminPage = ({
       <div>
         <h1 className="font-display text-2xl font-bold sm:text-3xl">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+        {meta && <div className="mt-2 text-xs text-muted-foreground">{meta}</div>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {actions}
@@ -314,18 +319,45 @@ export const Field = ({ label, children }: { label: string; children: ReactNode 
   </div>
 );
 
+/** Tiny trend line for a metric card: solid stroke, flat translucent fill (no gradient). */
+export const Sparkline = ({ values, className, color = "primary" }: { values: number[]; className?: string; color?: string }) => {
+  const max = Math.max(...values, 0);
+  if (values.length < 2 || max === 0) return <div className={cn("h-9", className)} />;
+  const w = 100;
+  const h = 32;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 2 - (v / max) * (h - 6)] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cn("h-9 w-full", className)} aria-hidden>
+      <path d={`${line} L${w},${h} L0,${h} Z`} fill={`hsl(var(--${color}) / 0.12)`} />
+      <path d={line} fill="none" stroke={`hsl(var(--${color}))`} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+};
+
+export const Meter = ({ value, className }: { value: number; className?: string }) => (
+  <div className={cn("h-2 overflow-hidden rounded-full bg-muted", className)} aria-hidden>
+    <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+  </div>
+);
+
 export const Stat = ({
   label,
   value,
   hint,
   icon: Icon,
   tone = "primary",
+  footer,
+  to,
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
   icon: React.ComponentType<{ className?: string }>;
   tone?: "primary" | "success" | "warning" | "info" | "danger" | "secondary";
+  /** A sparkline or meter under the number. */
+  footer?: ReactNode;
+  to?: string;
 }) => {
   const tones = {
     primary: "bg-primary/10 text-primary",
@@ -335,16 +367,24 @@ export const Stat = ({
     danger: "bg-destructive/10 text-destructive",
     secondary: "bg-secondary/10 text-secondary",
   };
-  return (
-    <div className="surface p-4 sm:p-5">
+  const body = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm text-muted-foreground">{label}</p>
-        <span className={cn("flex h-9 w-9 items-center justify-center rounded-lg", tones[tone])}>
+        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tones[tone])}>
           <Icon className="h-4 w-4" />
         </span>
       </div>
-      <p className="mt-2 font-display text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </div>
+      <p className="mt-1 font-display text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
+      {footer && <div className="mt-2">{footer}</div>}
+      {hint && <p className="mt-2 text-xs text-muted-foreground">{hint}</p>}
+    </>
+  );
+  return to ? (
+    <Link to={to} className="surface block p-4 transition-colors hover:border-primary/30 sm:p-5">
+      {body}
+    </Link>
+  ) : (
+    <div className="surface p-4 sm:p-5">{body}</div>
   );
 };

@@ -64,7 +64,9 @@ export const ADMIN_NAV: { group?: string; items: NavItem[] }[] = [
 const titleFor = (pathname: string) =>
   ADMIN_NAV.flatMap((g) => g.items).find((i) => (i.end ? pathname === i.to : pathname.startsWith(i.to)))?.label ?? "Admin";
 
-const SidebarNav = ({ liveTrips, onNavigate }: { liveTrips: number; onNavigate?: () => void }) => (
+type Badges = Partial<Record<string, { n: number; tone: "success" | "warning" }>>;
+
+const SidebarNav = ({ badges, onNavigate }: { badges: Badges; onNavigate?: () => void }) => (
   <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Admin">
     {ADMIN_NAV.map((g, gi) => (
       <div key={gi}>
@@ -85,11 +87,21 @@ const SidebarNav = ({ liveTrips, onNavigate }: { liveTrips: number; onNavigate?:
               >
                 <item.icon className="h-4 w-4 shrink-0" />
                 <span className="flex-1">{item.label}</span>
-                {item.to === "/admin/trips" && liveTrips > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-1.5 text-[11px] font-semibold text-success">
-                    <span className="h-1.5 w-1.5 rounded-full bg-success" /> {liveTrips}
-                  </span>
-                )}
+                {(() => {
+                  const b = badges[item.to];
+                  if (!b || b.n <= 0) return null;
+                  return (
+                    <span
+                      className={cn(
+                        "inline-flex min-w-[20px] items-center justify-center gap-1 rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                        b.tone === "success" ? "bg-success/15 text-success" : "bg-warning/15 text-warning",
+                      )}
+                    >
+                      {b.tone === "success" && <span className="h-1.5 w-1.5 rounded-full bg-success" />}
+                      {b.n}
+                    </span>
+                  );
+                })()}
               </NavLink>
             </li>
           ))}
@@ -109,7 +121,8 @@ const AdminLayout = () => {
   const [user, setUser] = useState(authService.currentUser);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [liveTrips, setLiveTrips] = useState(0);
+  const [badges, setBadges] = useState<Badges>({});
+  const [apiOk, setApiOk] = useState<boolean | null>(null);
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
   const isAdmin = user?.role === "ROLE_ADMIN" || user?.role === "ADMIN";
   const isDemoAdmin = user?.email === DemoAccounts.ADMIN;
@@ -125,22 +138,31 @@ const AdminLayout = () => {
     }
   }, [user, isAdmin, navigate, pathname]);
 
-  // Live trip count for the sidebar badge.
+  // Where work is waiting (sidebar badges) and whether the API answers, refreshed every 30 seconds
+  // and whenever the admin moves to another section (so a just-handled item disappears).
   useEffect(() => {
     if (!isAdmin) return;
     let stop = false;
     const tick = () =>
       adminApi
-        .liveTrips()
-        .then((t) => !stop && setLiveTrips(t.length))
-        .catch(() => {});
+        .overview()
+        .then((o) => {
+          if (stop) return;
+          setApiOk(true);
+          setBadges({
+            "/admin/users": { n: o.users.unverifiedDrivers, tone: "warning" },
+            "/admin/bookings": { n: o.bookings.byStatus.PENDING ?? 0, tone: "warning" },
+            "/admin/trips": { n: o.rides.live, tone: "success" },
+          });
+        })
+        .catch(() => !stop && setApiOk(false));
     tick();
     const id = setInterval(tick, 30000);
     return () => {
       stop = true;
       clearInterval(id);
     };
-  }, [isAdmin]);
+  }, [isAdmin, pathname]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -206,7 +228,7 @@ const AdminLayout = () => {
       {/* Sidebar (desktop) */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r bg-card lg:flex">
         {sidebarTop}
-        <SidebarNav liveTrips={liveTrips} />
+        <SidebarNav badges={badges} />
         {sidebarBottom}
       </aside>
 
@@ -215,7 +237,7 @@ const AdminLayout = () => {
         <SheetContent side="left" className="flex w-72 flex-col p-0">
           <SheetTitle className="sr-only">Admin navigation</SheetTitle>
           {sidebarTop}
-          <SidebarNav liveTrips={liveTrips} onNavigate={() => setMobileOpen(false)} />
+          <SidebarNav badges={badges} onNavigate={() => setMobileOpen(false)} />
           {sidebarBottom}
         </SheetContent>
       </Sheet>
@@ -226,10 +248,23 @@ const AdminLayout = () => {
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Open admin menu">
             <Menu />
           </Button>
-          <div className="min-w-0 flex-1">
-            <p className="hidden text-xs text-muted-foreground sm:block">Admin console</p>
-            <p className="truncate font-display text-base font-bold leading-tight">{titleFor(pathname)}</p>
-          </div>
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+            <span className="hidden text-muted-foreground sm:inline">Admin</span>
+            <span className="hidden text-muted-foreground/50 sm:inline">/</span>
+            <span className="truncate font-semibold">{titleFor(pathname)}</span>
+            {apiOk !== null && (
+              <span
+                className={cn(
+                  "ml-3 hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium lg:inline-flex",
+                  apiOk ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive",
+                )}
+                title={apiOk ? "The API answered in the last 30 seconds" : "The API didn't answer; data may be out of date"}
+              >
+                <span className={cn("h-1.5 w-1.5 rounded-full", apiOk ? "bg-success" : "bg-destructive")} />
+                {apiOk ? "API online" : "API unreachable"}
+              </span>
+            )}
+          </nav>
 
           <button
             type="button"
