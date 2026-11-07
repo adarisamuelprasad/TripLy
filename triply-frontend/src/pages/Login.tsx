@@ -3,23 +3,22 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2, ShieldCheck, Wallet, Leaf, Shield, User, Car } from "lucide-react";
+import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2, Star, Wallet, Leaf } from "lucide-react";
+import { DEMO_PASSWORD, demoAccounts } from "@/lib/demo";
 import { toast } from "sonner";
 import { authService } from "@/services/authService";
 import Logo from "@/components/common/Logo";
 import { cn } from "@/lib/utils";
 
 const valueProps = [
-  { icon: ShieldCheck, title: "Verified drivers", text: "Every driver is rated and reviewed by real passengers." },
+  { icon: Star, title: "Rated drivers", text: "Passengers rate their driver after every shared trip." },
   { icon: Wallet, title: "Fair, upfront fares", text: "Per-seat pricing with no surge and no hidden fees." },
   { icon: Leaf, title: "Greener journeys", text: "Fill empty seats and cut emissions on every trip." },
 ];
 
-/** Gradient brand panel shown beside the auth forms on large screens. */
+/** Solid brand panel shown beside the auth forms on large screens. */
 export const AuthBrandPanel = ({ title, subtitle }: { title: string; subtitle: string }) => (
-  <div className="relative hidden overflow-hidden bg-gradient-brand p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
-    <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
-    <div className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-black/10 blur-3xl" />
+  <div className="relative hidden overflow-hidden bg-brand p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
 
     <div className="relative">
       <p className="text-sm font-semibold uppercase tracking-wider text-white/70">TripLy</p>
@@ -50,13 +49,6 @@ export const AuthBrandPanel = ({ title, subtitle }: { title: string; subtitle: s
   </div>
 );
 
-/** Public demo logins (seeded by the backend's DemoDataSeeder; their passwords can't be changed). */
-const DEMO_PASSWORD = "Demo@1234";
-const demoAccounts = [
-  { label: "Passenger", email: "demo.passenger@triply.app", icon: User, hint: "Book & pay" },
-  { label: "Driver", email: "demo.driver@triply.app", icon: Car, hint: "Accept & drive" },
-  { label: "Admin", email: "demo.admin@triply.app", icon: Shield, hint: "Manage" },
-];
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -109,7 +101,6 @@ const Login = () => {
       toast.success(`Welcome back${user?.name ? `, ${user.name.split(" ")[0]}` : ""}!`);
       handleLoginSuccess();
     } catch (error: any) {
-      console.error("Login error:", error);
       let errorMessage = "Invalid credentials. Please try again.";
 
       if (error.response?.data) {

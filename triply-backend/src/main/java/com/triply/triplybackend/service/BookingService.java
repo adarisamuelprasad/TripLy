@@ -59,6 +59,10 @@ public class BookingService {
     @Transactional
     public Booking book(String email, Booking request) {
         User passenger = findUser(email);
+        // Matches the UI: drivers and admins don't book seats.
+        if (passenger.getRole() != ERole.ROLE_PASSENGER) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only passengers can book seats");
+        }
         if (request.getRideId() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "rideId is required");
         }

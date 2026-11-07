@@ -125,6 +125,10 @@ const Navbar = () => {
       toast.error("New passwords do not match");
       return;
     }
+    if (passData.newPassword.length < 8) {
+      toast.error("Use at least 8 characters");
+      return;
+    }
 
     setSavingPassword(true);
     try {
@@ -136,8 +140,9 @@ const Navbar = () => {
       setIsPasswordModalOpen(false);
       setPassData({ oldPassword: "", newPassword: "", confirmPassword: "" });
     } catch (error: any) {
-      console.error(error);
-      toast.error(typeof error.response?.data === "string" ? error.response.data : "Failed to update password");
+      // The server answers in plain text ("Incorrect old password") or JSON ({ message: "Demo accounts can't…" }).
+      const data = error.response?.data;
+      toast.error(typeof data === "string" ? data : data?.message || "Failed to update password");
     } finally {
       setSavingPassword(false);
     }

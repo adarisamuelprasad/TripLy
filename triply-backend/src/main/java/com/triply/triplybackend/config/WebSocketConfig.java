@@ -14,7 +14,6 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -49,17 +48,36 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             @Override
             public Message<?> preSend(@org.springframework.lang.NonNull Message<?> message, @org.springframework.lang.NonNull MessageChannel channel) {
                 StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-
-                if (accessor != null && StompCommand.CONNECT.equals(accessor.getCommand())) {
-                    String authHeader = accessor.getFirstNativeHeader("Authorization");
-                    if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                        String token = authHeader.substring(7);
-                        if (jwtUtil.validate(token)) {
-                            String email = jwtUtil.extractUsername(token);
-                            UsernamePasswordAuthenticationToken auth = 
-                                new UsernamePasswordAuthenticationToken(email, null, null);
-                            accessor.setUser(auth);
+                if (accessor == null || accessor.getCommand() == null) {
+                    return message;
+                }
+                String destination = accessor.getDestination();
+                switch (accessor.getCommand()) {
+                    case CONNECT, STOMP -> {
+                        String authHeader = accessor.getFirstNativeHeader("Authorization");
+                        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                            String token = authHeader.substring(7);
+                            // Access tokens only: refresh tokens carry no role claim (same rule as JwtFilter).
+                            if (jwtUtil.validate(token) && jwtUtil.getClaims(token).get("role") != null) {
+                                accessor.setUser(new UsernamePasswordAuthenticationToken(jwtUtil.extractUsername(token), null, null));
+                            }
                         }
+                    }
+                    case SEND -> {
+                        // Only the app's handlers, which check who may do what. Sending straight to /user/... or
+                        // /topic/... skipped those checks: spoofed chat and notifications, fake car positions.
+                        if (destination == null || !destination.startsWith("/app/")) {
+                            return null;
+                        }
+                    }
+                    case SUBSCRIBE -> {
+                        // Your own queues (Spring resolves /user/queue/... per session) and trip share links.
+                        if (destination == null
+                                || !(destination.startsWith("/user/queue/") || destination.startsWith("/topic/track/"))) {
+                            return null;
+                        }
+                    }
+                    default -> {
                     }
                 }
                 return message;

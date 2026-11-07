@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { Crosshair, Maximize2, Navigation } from "lucide-react";
 import { LatLng, lerp, nearestIndex } from "@/lib/geo";
 import { cn } from "@/lib/utils";
+import { useIsDark } from "@/hooks/useIsDark";
 
 interface TrackingMapProps {
   pickup?: LatLng | null;
@@ -65,16 +66,6 @@ const useAnimatedPosition = (target: LatLng | undefined, duration = 1200) => {
   }, [target?.[0], target?.[1]]);
 
   return pos;
-};
-
-const useIsDark = () => {
-  const [dark, setDark] = useState(document.documentElement.classList.contains("dark"));
-  useEffect(() => {
-    const obs = new MutationObserver(() => setDark(document.documentElement.classList.contains("dark")));
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => obs.disconnect();
-  }, []);
-  return dark;
 };
 
 /** Keeps the camera on the car (follow mode) or fits the whole route. */

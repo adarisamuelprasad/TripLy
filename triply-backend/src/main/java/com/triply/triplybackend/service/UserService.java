@@ -31,7 +31,14 @@ public class UserService {
         return repo.findByEmail(email);
     }
 
+    /**
+     * The token table allows one token per user (user_id is unique), so a new token replaces the old one.
+     * Without this, asking for a password reset after sign-up hit a duplicate-key error (500).
+     */
+    @org.springframework.transaction.annotation.Transactional
     public String generateVerificationToken(User user, String purpose) {
+        tokenRepo.deleteByUser(user);
+        tokenRepo.flush();
         String token = UUID.randomUUID().toString();
         // 15 minutes expiration
         VerificationToken verificationToken = new VerificationToken(token, user, purpose, 15);

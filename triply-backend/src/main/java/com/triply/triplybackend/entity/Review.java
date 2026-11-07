@@ -11,16 +11,23 @@ public class Review {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // Reviews are readable by anyone signed in, so the people in them carry only what a review card shows:
+    // no email, phone or account flags (these used to leak every reviewer's contact details).
     @ManyToOne
     @JoinColumn(name = "reviewer_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "email", "phone", "blocked", "emailVerified", "demoAccount",
+            "licensePlate", "capacity", "vehicles", "hibernateLazyInitializer", "handler" })
     private User reviewer;
 
     @ManyToOne
     @JoinColumn(name = "reviewee_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "email", "phone", "blocked", "emailVerified", "demoAccount",
+            "licensePlate", "capacity", "vehicles", "hibernateLazyInitializer", "handler" })
     private User reviewee;
 
     @ManyToOne
     @JoinColumn(name = "ride_id", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({ "driver", "extraImages", "hibernateLazyInitializer", "handler" })
     private Ride ride;
 
     @Column(nullable = false)

@@ -160,17 +160,11 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({ users, rides, bookings }) =
             <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={ridesData} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="ridesFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={token('primary')} stopOpacity={0.35} />
-                      <stop offset="100%" stopColor={token('primary')} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke={token('border')} vertical={false} />
                   <XAxis dataKey="date" {...axisProps} />
                   <YAxis allowDecimals={false} {...axisProps} axisLine={false} />
                   <Tooltip {...tooltipProps} cursor={{ stroke: token('border') }} />
-                  <Area type="monotone" dataKey="rides" name="Rides" stroke={token('primary')} strokeWidth={2} fill="url(#ridesFill)" />
+                  <Area type="monotone" dataKey="rides" name="Rides" stroke={token('primary')} strokeWidth={2} fill={token('primary')} fillOpacity={0.15} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

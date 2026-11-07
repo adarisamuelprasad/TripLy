@@ -23,11 +23,15 @@ axios.interceptors.request.use(
 axios.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
-            // Token expired or invalid
+        const url: string = error.config?.url || '';
+        // A failed sign-in is a 401 too: let the form show "Invalid credentials" instead of reloading
+        // the page (which wiped the message). Only an expired session sends people back to sign in.
+        const isAuthCall = url.includes('/auth/');
+        if (error.response?.status === 401 && !isAuthCall && localStorage.getItem('triply_token')) {
             localStorage.removeItem('triply_token');
             localStorage.removeItem('triply_user');
-            window.location.href = '/login';
+            const back = window.location.pathname + window.location.search;
+            window.location.href = `/login?redirect=${encodeURIComponent(back)}`;
         }
         return Promise.reject(error);
     }

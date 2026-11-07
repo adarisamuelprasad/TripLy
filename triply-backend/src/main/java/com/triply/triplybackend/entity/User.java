@@ -34,6 +34,9 @@ public class User {
     private Boolean blocked = false;
     private Boolean driverVerified = false;
     private Boolean emailVerified = false;
+    // Users are embedded in rides, bookings and reviews that other people see; a driver's earnings are
+    // nobody else's business. The owner reads it from /api/payments/report, the admin from /api/admin/users.
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private Double walletBalance = 0.0;
 
     /** Seeded demo data (the public demo logins and the sample users around them). */

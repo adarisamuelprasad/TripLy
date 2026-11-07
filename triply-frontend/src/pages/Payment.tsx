@@ -233,7 +233,7 @@ const Payment = () => {
                     {ride.vehicleImage ? (
                         <img src={ride.vehicleImage} className="h-40 w-full object-cover" alt="Vehicle" />
                     ) : (
-                        <div className="hero-glow flex h-24 items-center justify-center bg-muted/50">
+                        <div className="flex h-24 items-center justify-center bg-muted/50">
                             <Car className="h-8 w-8 text-primary" />
                         </div>
                     )}

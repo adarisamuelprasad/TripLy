@@ -106,7 +106,6 @@ const PaymentSuccess = () => {
 
     return (
         <div className="relative">
-            <div className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-80" />
             <div className="page-container relative py-10 sm:py-14">
                 {/* Hero */}
                 <div className="mx-auto mb-10 max-w-xl text-center animate-fade-in">
@@ -200,10 +199,7 @@ const PaymentSuccess = () => {
                             </div>
 
                             <div className="flex items-center justify-between gap-4 border-t border-slate-100 bg-slate-50 px-6 py-4">
-                                <div
-                                    className="h-8 w-40"
-                                    style={{ backgroundImage: 'repeating-linear-gradient(90deg, #0f172a 0 2px, transparent 2px 4px, #0f172a 4px 5px, transparent 5px 8px)' }}
-                                />
+                                <span className="font-mono text-xs text-slate-500">Show this ticket at pickup</span>
                                 <span className="text-xs text-slate-500">Valid for one ride</span>
                             </div>
                         </div>

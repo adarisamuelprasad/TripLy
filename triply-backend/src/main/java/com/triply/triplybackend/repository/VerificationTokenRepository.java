@@ -10,4 +10,6 @@ import java.util.Optional;
 public interface VerificationTokenRepository extends JpaRepository<VerificationToken, Long> {
     Optional<VerificationToken> findByToken(String token);
     Optional<VerificationToken> findByTokenAndPurpose(String token, String purpose);
+
+    void deleteByUser(com.triply.triplybackend.entity.User user);
 }

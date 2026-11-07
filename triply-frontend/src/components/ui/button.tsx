@@ -16,8 +16,6 @@ const buttonVariants = cva(
         secondary: "bg-muted text-foreground hover:bg-muted/70",
         ghost: "text-foreground hover:bg-muted",
         link: "text-primary underline-offset-4 hover:underline",
-        gradient:
-          "bg-gradient-brand text-white shadow-glow hover:brightness-110 hover:-translate-y-px",
         glass:
           "border border-[var(--glass-border)] bg-[var(--glass-bg)] text-foreground backdrop-blur-md hover:bg-muted",
       },

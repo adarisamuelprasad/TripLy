@@ -301,6 +301,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         Ride ride = newRide(driver, new Route(HYDERABAD, WARANGAL, 230), departure);
         Booking b = newBooking(ride, rider, 1, "CONFIRMED", "CARD_DEMO");
         newPayment(b, "COMPLETED", "demo_seed_" + b.getId(), LocalDateTime.now());
+        // A real card payment credits the driver's wallet (PaymentService.confirmCardPayment); match it.
+        adjustWallet(driver, b.getFareAmount());
     }
 
     /** The demo passenger always has an accepted booking waiting for payment. */

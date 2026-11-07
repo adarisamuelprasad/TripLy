@@ -16,6 +16,8 @@ public class RideDTO {
     private Double sourceLng;
     private Double destLat;
     private Double destLng;
+    /** Worked out when the ride is posted; the UI shows it next to the route. */
+    private Double distanceKm;
 
     private DriverDTO driver;
 

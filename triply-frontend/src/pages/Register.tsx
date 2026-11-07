@@ -85,7 +85,7 @@ const Register = () => {
     if (!form.phone.trim()) next.phone = "Phone number is required";
     else if (form.phone.replace(/\D/g, "").length < 10) next.phone = "Enter a valid phone number";
     if (!form.password) next.password = "Password is required";
-    else if (form.password.length < 6) next.password = "Use at least 6 characters";
+    else if (form.password.length < 8) next.password = "Use at least 8 characters";
     if (isDriver) {
       if (!form.vehicleModel.trim()) next.vehicleModel = "Vehicle model is required";
       if (!form.licensePlate.trim()) next.licensePlate = "License plate is required";
@@ -111,14 +111,10 @@ const Register = () => {
         capacity: form.role === "DRIVER" ? parseInt(form.capacity) : undefined,
       });
       setLoading(false);
-
-      // Ensure user is logged out so they have to log in manually
-      authService.logout();
-
+      // The server already returned a session, so keep it: no second sign-in.
       setShowSuccessDialog(true);
     } catch (error: any) {
       setLoading(false);
-      console.error("Registration error:", error);
       const errorMessage =
         typeof error.response?.data === "string"
           ? error.response.data
@@ -129,14 +125,14 @@ const Register = () => {
 
   const handleDialogClose = () => {
     setShowSuccessDialog(false);
-    navigate("/login");
+    navigate("/");
   };
 
   const passwordStrength = (() => {
     const p = form.password;
     if (!p) return 0;
     let s = 0;
-    if (p.length >= 6) s++;
+    if (p.length >= 8) s++;
     if (p.length >= 10) s++;
     if (/[A-Z]/.test(p) && /[a-z]/.test(p)) s++;
     if (/\d/.test(p) || /[^A-Za-z0-9]/.test(p)) s++;
@@ -258,7 +254,7 @@ const Register = () => {
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   className={cn("h-11 pl-10 pr-11", errors.password && "border-destructive")}
                   value={form.password}
                   onChange={(e) => update("password", e.target.value)}
@@ -460,12 +456,12 @@ const Register = () => {
             </div>
             <AlertDialogTitle>Account created</AlertDialogTitle>
             <AlertDialogDescription>
-              Welcome to TripLy! Sign in with your new credentials to get started.
+              Welcome to TripLy{form.name ? `, ${form.name.split(" ")[0]}` : ""}. You're signed in and ready to go.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="sm:justify-center">
             <AlertDialogAction onClick={handleDialogClose} className="w-full sm:w-auto">
-              Continue to sign in
+              Get started
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

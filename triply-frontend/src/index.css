@@ -46,7 +46,6 @@
 
     --radius: 0.75rem;
 
-    --gradient-primary: linear-gradient(135deg, hsl(243 75% 59%) 0%, hsl(270 70% 58%) 55%, hsl(340 82% 58%) 100%);
     --glass-bg: hsla(0, 0%, 100%, 0.75);
     --glass-border: hsla(224, 39%, 11%, 0.08);
     --shadow-soft: 0 1px 2px hsla(224, 39%, 11%, 0.04), 0 4px 12px -2px hsla(224, 39%, 11%, 0.06);
@@ -99,7 +98,6 @@
     --input: 226 18% 22%;
     --ring: 243 85% 68%;
 
-    --gradient-primary: linear-gradient(135deg, hsl(243 85% 66%) 0%, hsl(270 75% 64%) 55%, hsl(340 82% 62%) 100%);
     --glass-bg: hsla(227, 26%, 10%, 0.72);
     --glass-border: hsla(0, 0%, 100%, 0.07);
     --shadow-soft: 0 1px 2px hsla(0, 0%, 0%, 0.3), 0 4px 12px -2px hsla(0, 0%, 0%, 0.3);
@@ -203,49 +201,13 @@
     box-shadow: var(--shadow-soft);
   }
 
-  .gradient-text {
-    background: var(--gradient-primary);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .bg-gradient-brand {
-    background: var(--gradient-primary);
-  }
-
-  /* Soft radial glow used behind hero sections */
-  .hero-glow {
-    background:
-      radial-gradient(60% 50% at 20% 0%, hsl(var(--primary) / 0.14) 0%, transparent 70%),
-      radial-gradient(40% 40% at 90% 10%, hsl(var(--secondary) / 0.10) 0%, transparent 70%);
-  }
-
-  .bg-grid {
-    background-image:
-      linear-gradient(hsl(var(--foreground) / 0.04) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--foreground) / 0.04) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(ellipse at top, black 30%, transparent 75%);
-  }
-
-  .gradient-border {
-    position: relative;
-    background: var(--glass-bg);
-    border-radius: var(--radius);
-  }
-
-  .gradient-border::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: var(--gradient-primary);
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
+  /*
+   * Flat brand fill for large panels that carry white text (the sign-in panel, the profile banner).
+   * Fixed to the light-theme indigo in both themes: the dark theme's lighter primary is too pale for white text.
+   * No gradients anywhere in the app: fills are solid.
+   */
+  .bg-brand {
+    background-color: hsl(243 75% 59%);
   }
 }
 
@@ -404,6 +366,25 @@
     transform: scale(1.6);
     opacity: 0;
   }
+}
+
+/* Route maps: muted tiles so the route line stands out. */
+.map-tiles-muted {
+  filter: saturate(0.35) brightness(1.03) contrast(0.95);
+}
+
+.hero-map .hero-route {
+  stroke: hsl(var(--primary));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.hero-map .hero-route-halo {
+  stroke: hsl(var(--primary) / 0.18);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
 }
 
 /* Dark map: OpenStreetMap tiles inverted to match the dark theme. */

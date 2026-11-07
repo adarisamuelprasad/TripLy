@@ -48,6 +48,12 @@ public class AuthController {
         u.setPhone(r.getPhone());
 
         if ("DRIVER".equalsIgnoreCase(r.getRole())) {
+            // A driver signs up with their car; without these the vehicle row fails a NOT NULL constraint (500).
+            if (r.getVehicleModel() == null || r.getVehicleModel().isBlank()
+                    || r.getLicensePlate() == null || r.getLicensePlate().isBlank())
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Drivers need a vehicle model and licence plate");
+            if (r.getCapacity() == null || r.getCapacity() < 1 || r.getCapacity() > 7)
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Seats must be between 1 and 7");
             u.setRole(ERole.ROLE_DRIVER);
 
             u.setVehicleModel(r.getVehicleModel());
@@ -73,9 +79,8 @@ public class AuthController {
         String token = jwt.generateToken(saved.getEmail(), saved.getId(), saved.getRole().name());
         String refreshToken = jwt.generateRefreshToken(saved.getEmail());
         
-        // Generate email verification token but just log it for Phase 3 (since Mail is Phase 7)
-        String verifyToken = userService.generateVerificationToken(saved, "EMAIL_VERIFICATION");
-        System.out.println("DEBUG: Verification link -> /api/auth/verify-email?token=" + verifyToken);
+        // Email delivery isn't wired up (free hosts block SMTP), so the verification token is only created.
+        userService.generateVerificationToken(saved, "EMAIL_VERIFICATION");
 
         return ResponseEntity.ok(ApiResponse.success(
                 new JwtResponse(token, "Bearer", refreshToken, saved.getId(), saved.getEmail(), saved.getRole().name(),
@@ -110,7 +115,10 @@ public class AuthController {
     public ResponseEntity<ApiResponse<JwtResponse>> refreshToken(@RequestBody TokenRefreshRequest request) {
         String requestRefreshToken = request.refreshToken();
 
-        if (jwt.validate(requestRefreshToken)) {
+        // Access tokens carry a role claim and refresh tokens don't. Without this check a stolen
+        // short-lived access token could be traded for a long-lived refresh token.
+        if (requestRefreshToken != null && jwt.validate(requestRefreshToken)
+                && jwt.getClaims(requestRefreshToken).get("role") == null) {
             String email = jwt.extractUsername(requestRefreshToken);
             User user = repo.findByEmail(email)
                     .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
@@ -133,13 +141,13 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<String>> forgotPassword(@RequestBody ForgotPasswordRequest request) {
-        User user = repo.findByEmail(request.email())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
-                
-        // Email delivery isn't wired up yet, so the token is only logged server-side.
-        String resetToken = userService.generateVerificationToken(user, "PASSWORD_RESET");
-        org.slf4j.LoggerFactory.getLogger(AuthController.class).info("Password reset requested for user {}", user.getId());
-
+        // Same answer whether or not the account exists, so this can't be used to find out who is registered.
+        String email = request.email() == null ? "" : request.email().trim().toLowerCase();
+        repo.findByEmail(email).ifPresent(user -> {
+            // Email delivery isn't wired up (free hosts block SMTP), so the token is only created.
+            userService.generateVerificationToken(user, "PASSWORD_RESET");
+            org.slf4j.LoggerFactory.getLogger(AuthController.class).info("Password reset requested for user {}", user.getId());
+        });
         return ResponseEntity.ok(ApiResponse.success(null, "If that account exists, a reset link has been sent"));
     }
 

@@ -34,7 +34,7 @@ const Footer = () => (
         <div className="max-w-xs space-y-3">
           <Logo size="sm" />
           <p className="text-sm text-muted-foreground">
-            Share intercity rides with verified drivers. Split the cost, cut the emissions.
+            Share intercity rides with people going your way. Split the cost, cut the emissions.
           </p>
         </div>
         {columns.map((col) => (

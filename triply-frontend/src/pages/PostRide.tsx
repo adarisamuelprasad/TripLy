@@ -2,7 +2,7 @@ import { authService } from "@/services/authService";
 import { rideService } from "@/services/rideService";
 import { userService } from "@/services/userService";
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,9 +71,11 @@ const Section = ({
 );
 
 const PostRide = () => {
+  // "Post a route again" on the driver home links here with ?from=&to= filled in.
+  const [searchParams] = useSearchParams();
   const [form, setForm] = useState({
-    source: "",
-    destination: "",
+    source: searchParams.get("from") ?? "",
+    destination: searchParams.get("to") ?? "",
     departureTime: "",
     availableSeats: "3",
     farePerSeat: "",
@@ -368,7 +370,7 @@ const PostRide = () => {
           </Section>
 
           {/* Mobile submit */}
-          <Button type="submit" variant="gradient" size="lg" className="w-full lg:hidden" disabled={loading}>
+          <Button type="submit" size="lg" className="w-full lg:hidden" disabled={loading}>
             {loading ? (
               <>
                 <Loader2 className="animate-spin" /> Posting ride…
@@ -452,7 +454,7 @@ const PostRide = () => {
                 </p>
               </div>
 
-              <Button type="submit" variant="gradient" size="lg" className="hidden w-full lg:inline-flex" disabled={loading}>
+              <Button type="submit" size="lg" className="hidden w-full lg:inline-flex" disabled={loading}>
                 {loading ? (
                   <>
                     <Loader2 className="animate-spin" /> Posting ride…

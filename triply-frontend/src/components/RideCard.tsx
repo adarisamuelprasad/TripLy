@@ -309,7 +309,7 @@ const RideCard = ({ ride, onBook }: RideCardProps) => {
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
-          <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/10 via-muted to-secondary/10">
+          <div className="flex h-full items-center justify-center bg-muted">
             <Car className="h-12 w-12 text-muted-foreground/40" />
           </div>
         )}

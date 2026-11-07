@@ -30,17 +30,26 @@ public class AdminController {
     private final BookingRepository bookings;
     private final PaymentRepository payments;
 
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+
     public AdminController(UserRepository users, RideRepository rides, BookingRepository bookings,
-            PaymentRepository payments) {
+            PaymentRepository payments, com.fasterxml.jackson.databind.ObjectMapper mapper) {
         this.users = users;
         this.rides = rides;
         this.bookings = bookings;
         this.payments = payments;
+        this.mapper = mapper;
     }
 
+    /** The one place wallet balances are listed: User hides them everywhere else. */
     @GetMapping("/users")
-    public List<User> allUsers() {
-        return users.findAll();
+    public List<java.util.Map<String, Object>> allUsers() {
+        return users.findAll().stream().map(u -> {
+            java.util.Map<String, Object> row = mapper.convertValue(u,
+                    new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            row.put("walletBalance", u.getWalletBalance());
+            return row;
+        }).toList();
     }
 
     @PutMapping("/users/{id}")

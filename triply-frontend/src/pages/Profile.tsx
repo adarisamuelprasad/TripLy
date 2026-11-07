@@ -216,14 +216,15 @@ const Profile = () => {
         <div className="page-container max-w-5xl py-8 sm:py-10 animate-fade-in">
             {/* Header card */}
             <div className="surface relative overflow-hidden">
-                <div className="h-28 bg-gradient-brand sm:h-32" />
+                <div className="h-28 bg-brand sm:h-32" />
                 <div className="flex flex-col gap-4 px-5 pb-6 sm:flex-row sm:items-end sm:justify-between sm:px-8">
                     <div className="-mt-12 flex flex-col gap-4 sm:flex-row sm:items-end">
                         <Avatar className="h-24 w-24 border-4 border-card shadow-elevated">
                             <AvatarImage src={`https://api.dicebear.com/9.x/initials/svg?seed=${user.name || 'User'}`} alt={user.name} />
                             <AvatarFallback className="text-2xl">{(user.name || 'U').charAt(0)}</AvatarFallback>
                         </Avatar>
-                        <div className="min-w-0 pb-1">
+                        {/* Nudged down so the name clears the banner's edge instead of sitting on it. */}
+                        <div className="min-w-0 pb-1 sm:translate-y-3">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h1 className="truncate font-display text-2xl font-bold text-foreground">{user.name}</h1>
                                 <Badge variant="brand">{roleLabel(user.role)}</Badge>

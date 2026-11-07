@@ -33,6 +33,22 @@ public class RideService {
 
         User driver = userRepository.findByEmail(email)
                 .orElseThrow(() -> new com.triply.triplybackend.exception.ResourceNotFoundException("User", "email", email));
+        if (driver.getRole() != com.triply.triplybackend.entity.ERole.ROLE_DRIVER) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "Only drivers can offer rides");
+        }
+        if (request.getDepartureTime() == null || !request.getDepartureTime().isAfter(java.time.LocalDateTime.now())) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "The departure time must be in the future");
+        }
+        if (request.getAvailableSeats() < 1 || request.getAvailableSeats() > 7) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Seats must be between 1 and 7");
+        }
+        if (request.getFarePerSeat() < 0) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "The fare can't be negative");
+        }
 
         Ride ride = new Ride();
         ride.setSource(request.getSource());
@@ -195,6 +211,11 @@ public class RideService {
 
         if (!ride.getDriver().getId().equals(driver.getId())) {
             throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "You do not have permission to update this ride");
+        }
+
+        if (req.getFarePerSeat() < 0 || req.getAvailableSeats() < 0 || req.getAvailableSeats() > 7) {
+            throw new com.triply.triplybackend.exception.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Seats must be between 1 and 7 and the fare can't be negative");
         }
 
         // Update basic fields if provided
