@@ -194,9 +194,9 @@ const AdminOverview = () => {
       ) : (
         <>
           {/* Headline numbers */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
             {loading || !o || !derived ? (
-              Array.from({ length: 5 }, (_, i) => <div key={i} className="surface h-[150px] animate-pulse" />)
+              Array.from({ length: 5 }, (_, i) => <div key={i} className="surface h-[92px] animate-pulse" />)
             ) : (
               <>
                 <Stat
@@ -204,7 +204,7 @@ const AdminOverview = () => {
                   value={money(o.payments.collected)}
                   icon={Wallet}
                   tone="success"
-                  footer={<Sparkline values={derived.moneySpark} color="success" />}
+                  footer={<Sparkline values={derived.moneySpark} color="success" className="h-8" />}
                   hint={`${money(derived.collected7)} in the last 7 days`}
                   to="/admin/payments"
                 />
@@ -212,8 +212,8 @@ const AdminOverview = () => {
                   label="Seats filled"
                   value={`${derived.fill}%`}
                   icon={Armchair}
-                  footer={<Meter value={derived.fill} className="my-3.5" />}
-                  hint={`${derived.taken} of ${derived.offered} seats on ${derived.upcoming.length} upcoming rides`}
+                  footer={<Meter value={derived.fill} className="mb-1 h-1.5" />}
+                  hint={`${derived.taken} of ${derived.offered} seats, ${derived.upcoming.length} rides`}
                   to="/admin/rides"
                 />
                 <Stat
@@ -221,7 +221,7 @@ const AdminOverview = () => {
                   value={derived.departures7}
                   icon={Car}
                   tone="info"
-                  footer={<Sparkline values={derived.departuresSpark} color="info" />}
+                  footer={<Sparkline values={derived.departuresSpark} color="info" className="h-8" />}
                   hint="In the next 7 days"
                   to="/admin/rides"
                 />
@@ -230,7 +230,7 @@ const AdminOverview = () => {
                   value={o.bookings.byStatus.PENDING ?? 0}
                   icon={Clock}
                   tone="warning"
-                  footer={<Meter value={o.bookings.total ? ((o.bookings.byStatus.PENDING ?? 0) / o.bookings.total) * 100 : 0} className="my-3.5" />}
+                  footer={<Meter value={o.bookings.total ? ((o.bookings.byStatus.PENDING ?? 0) / o.bookings.total) * 100 : 0} className="mb-1 h-1.5" />}
                   hint={`${o.bookings.byStatus.APPROVED ?? 0} accepted, not yet paid`}
                   to="/admin/bookings?status=PENDING"
                 />
@@ -239,8 +239,8 @@ const AdminOverview = () => {
                   value={o.users.total}
                   icon={Users}
                   tone="secondary"
-                  footer={<Sparkline values={derived.signupSpark} color="secondary" />}
-                  hint={`+${o.users.newThisWeek} this week · ${o.users.drivers} drivers`}
+                  footer={<Sparkline values={derived.signupSpark} color="secondary" className="h-8" />}
+                  hint={`+${o.users.newThisWeek} this week, ${o.users.drivers} drivers`}
                   to="/admin/users"
                 />
               </>

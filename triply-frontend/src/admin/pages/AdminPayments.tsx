@@ -86,7 +86,7 @@ const AdminPayments = () => {
         </Button>
       }
     >
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
         <Stat label="Collected" value={money(sum("COMPLETED"))} icon={Wallet} tone="success" hint={`${count("COMPLETED")} payments`} />
         <Stat label="Cash due at pickup" value={money(sum("UNPAID"))} icon={Banknote} tone="warning" hint={`${count("UNPAID")} confirmed seats`} />
         <Stat label="Refunded" value={money(sum("REFUNDED"))} icon={Undo2} tone="secondary" hint={`${count("REFUNDED")} refunds`} />

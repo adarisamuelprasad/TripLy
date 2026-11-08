@@ -106,7 +106,7 @@ export const AdminPage = ({
   <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="font-display text-2xl font-bold sm:text-3xl">{title}</h1>
+        <h1 className="font-display text-xl font-bold sm:text-2xl">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
         {meta && <div className="mt-2 text-xs text-muted-foreground">{meta}</div>}
       </div>
@@ -336,7 +336,7 @@ export const Sparkline = ({ values, className, color = "primary" }: { values: nu
 };
 
 export const Meter = ({ value, className }: { value: number; className?: string }) => (
-  <div className={cn("h-2 overflow-hidden rounded-full bg-muted", className)} aria-hidden>
+  <div className={cn("h-2 overflow-hidden rounded-full bg-primary/15", className)} aria-hidden>
     <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
   </div>
 );
@@ -360,31 +360,36 @@ export const Stat = ({
   to?: string;
 }) => {
   const tones = {
-    primary: "bg-primary/10 text-primary",
-    success: "bg-success/10 text-success",
-    warning: "bg-warning/10 text-warning",
-    info: "bg-info/10 text-info",
-    danger: "bg-destructive/10 text-destructive",
-    secondary: "bg-secondary/10 text-secondary",
+    primary: "text-primary",
+    success: "text-success",
+    warning: "text-warning",
+    info: "text-info",
+    danger: "text-destructive",
+    secondary: "text-secondary",
   };
+  // Compact tile: a label line, the number with its trend beside it, one line of context.
   const body = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tones[tone])}>
-          <Icon className="h-4 w-4" />
-        </span>
+      <div className="flex items-center gap-1.5 text-muted-foreground">
+        <Icon className={cn("h-3.5 w-3.5 shrink-0", tones[tone])} />
+        <p className="truncate text-xs font-medium">{label}</p>
       </div>
-      <p className="mt-1 font-display text-2xl font-bold tabular-nums sm:text-3xl">{value}</p>
-      {footer && <div className="mt-2">{footer}</div>}
-      {hint && <p className="mt-2 text-xs text-muted-foreground">{hint}</p>}
+      <div className={cn("mt-2 flex items-end justify-between gap-3", footer && "min-h-8")}>
+        <p className="text-xl font-semibold leading-none tabular-nums">{value}</p>
+        {footer && <div className="w-16 shrink-0 sm:w-20">{footer}</div>}
+      </div>
+      {hint && (
+        <p className="mt-2 truncate text-xs text-muted-foreground" title={typeof hint === "string" ? hint : undefined}>
+          {hint}
+        </p>
+      )}
     </>
   );
   return to ? (
-    <Link to={to} className="surface block p-4 transition-colors hover:border-primary/30 sm:p-5">
+    <Link to={to} className="surface block min-w-0 px-4 py-3 transition-colors hover:border-primary/30">
       {body}
     </Link>
   ) : (
-    <div className="surface p-4 sm:p-5">{body}</div>
+    <div className="surface min-w-0 px-4 py-3">{body}</div>
   );
 };
