@@ -34,19 +34,16 @@ Built during the **Infosys Springboard Internship 6.0** (Java Technology Stack t
 
 ## Run it locally
 
-Backend on port 8081. Secrets come from environment variables, never from the repository. For local runs you can also put them in `triply-backend/src/main/resources/application-local.properties` (gitignored) and start with `SPRING_PROFILES_ACTIVE=local`.
+Backend on port 8081 (needs JDK 17+ and PostgreSQL). Secrets come from environment variables or a gitignored local file, never from the repository. The backend's own guide, [triply-backend/README.md](triply-backend/README.md), explains the code layout, settings, migrations and tests.
 
 ```bash
-export DB_URL=jdbc:postgresql://localhost:5432/triply
-export DB_USERNAME=postgres
-export DB_PASSWORD=...
-export JWT_SECRET=...                 # at least 32 random characters
-export STRIPE_SECRET_KEY=sk_test_...  # optional; demo payments without it
-export STRIPE_PUBLISHABLE_KEY=pk_test_...
-
 cd triply-backend
-mvn spring-boot:run
+cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
+# fill in your database password and a 32+ character JWT secret, then:
+SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
 ```
+
+Flyway creates the tables on first start.
 
 Frontend on port 8080:
 
@@ -59,10 +56,14 @@ npm run dev
 
 ## Tests
 
-`e2e/api_e2e.py` runs 52 end-to-end checks against a running backend (standard library only): login and roles, password-hash leaks, payment forgery, the last-seat race, cancellation, trip tracking, reviews, admin guards, uploads and reports.
+Two layers:
+
+- **`./mvnw test`** in `triply-backend`: 33 unit and integration tests on an in-memory H2 database, so no PostgreSQL is needed. They cover booking rules and fares, auth and role guards over real HTTP, JWT forgery, startup config validation, and the Flyway migrations.
+- **End-to-end** against a running backend: `e2e/api_e2e.py` (204 API checks, standard library only: login and roles, password-hash leaks, payment forgery, the last-seat race, cancellation, trip tracking, reviews, admin guards, uploads and reports) and `e2e/ws_e2e.mjs` (28 live WebSocket checks: chat, notifications, tracking, share links).
 
 ```bash
 python e2e/api_e2e.py http://localhost:8081
+node e2e/ws_e2e.mjs http://localhost:8081   # after npm install in triply-frontend
 ```
 
 ## Deploy
