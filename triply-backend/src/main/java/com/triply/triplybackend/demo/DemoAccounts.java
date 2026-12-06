@@ -1,7 +1,7 @@
 package com.triply.triplybackend.demo;
 
-import com.triply.triplybackend.entity.User;
-import com.triply.triplybackend.exception.ApiException;
+import com.triply.triplybackend.user.User;
+import com.triply.triplybackend.core.exception.ApiException;
 import org.springframework.http.HttpStatus;
 
 import java.util.Set;

@@ -1,7 +1,18 @@
 package com.triply.triplybackend.demo;
 
-import com.triply.triplybackend.entity.*;
-import com.triply.triplybackend.repository.*;
+import com.triply.triplybackend.booking.Booking;
+import com.triply.triplybackend.booking.BookingRepository;
+import com.triply.triplybackend.payment.Payment;
+import com.triply.triplybackend.payment.PaymentRepository;
+import com.triply.triplybackend.review.Review;
+import com.triply.triplybackend.review.ReviewRepository;
+import com.triply.triplybackend.ride.Ride;
+import com.triply.triplybackend.ride.RideRepository;
+import com.triply.triplybackend.user.ERole;
+import com.triply.triplybackend.user.User;
+import com.triply.triplybackend.user.UserRepository;
+import com.triply.triplybackend.user.Vehicle;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
