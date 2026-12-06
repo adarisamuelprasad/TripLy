@@ -15,7 +15,6 @@ import com.triply.triplybackend.user.Vehicle;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -107,10 +106,10 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final BCryptPasswordEncoder encoder;
     private final TransactionTemplate tx;
 
-    public DemoDataSeeder(@Value("${app.demo.enabled:true}") boolean enabled, UserRepository users,
+    public DemoDataSeeder(DemoProperties props, UserRepository users,
             RideRepository rides, BookingRepository bookings, PaymentRepository payments, ReviewRepository reviews,
             BCryptPasswordEncoder encoder, TransactionTemplate tx) {
-        this.enabled = enabled;
+        this.enabled = props.enabled();
         this.users = users;
         this.rides = rides;
         this.bookings = bookings;
@@ -120,7 +119,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.tx = tx;
     }
 
-    /** False when the server runs with app.demo.enabled=false (no demo accounts are seeded). */
+    /** False when the server runs with triply.demo.enabled=false (no demo accounts are seeded). */
     public boolean isEnabled() {
         return enabled;
     }

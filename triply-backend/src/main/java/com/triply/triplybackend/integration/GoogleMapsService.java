@@ -1,6 +1,6 @@
 package com.triply.triplybackend.integration;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.triply.triplybackend.core.config.HttpClientProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.HttpMethod;
@@ -15,20 +15,18 @@ import java.util.List;
 @Service
 public class GoogleMapsService {
 
-    @Value("${openroute.api.key:}")
-    private String apiKey;
-
-    @Value("${openroute.directions.url:https://api.openrouteservice.org/v2/directions/driving-car}")
-    private String directionsUrl;
-
+    private final String apiKey;
+    private final String directionsUrl;
     private final RestTemplate restTemplate;
 
-    public GoogleMapsService() {
+    public GoogleMapsService(RoutingProperties routing, HttpClientProperties http) {
+        this.apiKey = routing.apiKey();
+        this.directionsUrl = routing.directionsUrl();
         // Timeouts so a slow map API can't tie up request threads.
         org.springframework.http.client.SimpleClientHttpRequestFactory factory =
                 new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(4000);
-        factory.setReadTimeout(6000);
+        factory.setConnectTimeout(http.connectTimeout());
+        factory.setReadTimeout(http.readTimeout());
         this.restTemplate = new RestTemplate(factory);
     }
 

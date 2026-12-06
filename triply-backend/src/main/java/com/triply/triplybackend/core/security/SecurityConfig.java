@@ -1,7 +1,7 @@
 package com.triply.triplybackend.core.security;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import com.triply.triplybackend.core.config.CorsProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.cors.CorsConfiguration;
@@ -21,12 +21,13 @@ import java.util.List;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    private final JwtUtil jwtUtil;
+    private final CorsProperties cors;
 
-    /** Comma-separated origin patterns, e.g. "https://triply.vercel.app,https://*.vercel.app". */
-    @Value("${app.allowed-origins:http://localhost:8080,http://localhost:5173}")
-    private String allowedOrigins;
+    public SecurityConfig(JwtUtil jwtUtil, CorsProperties cors) {
+        this.jwtUtil = jwtUtil;
+        this.cors = cors;
+    }
 
     @Bean
     public BCryptPasswordEncoder encoder() {
@@ -35,7 +36,6 @@ public class SecurityConfig {
 
     @Bean
     public JwtFilter jwtFilter() {
-        // ✅ ONLY ONE ARGUMENT NOW
         return new JwtFilter(jwtUtil);
     }
 
@@ -88,7 +88,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(originPatterns(allowedOrigins));
+        config.setAllowedOriginPatterns(originPatterns(cors.allowedOrigins()));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*")); // Allow all headers
         config.setAllowCredentials(true);

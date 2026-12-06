@@ -1,0 +1,20 @@
+# Template for your local settings. Copy it next to itself as
+#   application-local.properties   (gitignored, never commit it)
+# fill in your own values, and start the app with the "local" profile:
+#   PowerShell:  $env:SPRING_PROFILES_ACTIVE="local"; .\mvnw spring-boot:run
+#   bash:        SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
+#
+# Anything not set here falls back to application.properties.
+
+spring.datasource.url=jdbc:postgresql://localhost:5433/triply_db
+spring.datasource.username=postgres
+spring.datasource.password=your-local-db-password
+
+# 32+ random characters. PowerShell:  [Convert]::ToBase64String((1..48 | % { Get-Random -Max 256 }))
+triply.jwt.secret=replace-with-at-least-32-random-characters
+
+# Optional:
+# triply.stripe.secret-key=sk_test_...
+# triply.stripe.publishable-key=pk_test_...
+# triply.routing.api-key=your-openrouteservice-key
+# spring.jpa.show-sql=true

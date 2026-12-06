@@ -1,8 +1,6 @@
 package com.triply.triplybackend.core.config;
 
 import com.triply.triplybackend.core.security.JwtUtil;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import com.triply.triplybackend.core.security.SecurityConfig;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
@@ -22,11 +20,13 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @EnableWebSocketMessageBroker
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    @Autowired
-    private JwtUtil jwtUtil;
+    private final JwtUtil jwtUtil;
+    private final CorsProperties cors;
 
-    @Value("${app.allowed-origins:http://localhost:8080,http://localhost:5173}")
-    private String allowedOrigins;
+    public WebSocketConfig(JwtUtil jwtUtil, CorsProperties cors) {
+        this.jwtUtil = jwtUtil;
+        this.cors = cors;
+    }
 
     @Override
     public void configureMessageBroker(@org.springframework.lang.NonNull MessageBrokerRegistry config) {
@@ -38,7 +38,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(@org.springframework.lang.NonNull StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(SecurityConfig.originPatterns(allowedOrigins).toArray(String[]::new))
+                .setAllowedOriginPatterns(SecurityConfig.originPatterns(cors.allowedOrigins()).toArray(String[]::new))
                 .withSockJS();
     }
 
