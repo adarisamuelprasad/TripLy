@@ -13,6 +13,7 @@ import com.triply.triplybackend.user.UserRepository;
 import com.triply.triplybackend.core.web.ApiResponse;
 import com.triply.triplybackend.core.exception.ApiException;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,14 +32,23 @@ public class AuthController {
     private UserRepository repo;
     @Autowired
     private JwtUtil jwt;
+    @Autowired
+    private AuthThrottle throttle;
+
+    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    /** Compared against when the email is unknown, so a miss costs the same time as a wrong password. */
+    private static final String DUMMY_HASH = ENCODER.encode("not-a-real-password");
 
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<JwtResponse>> register(@RequestBody RegisterRequest r) {
+    public ResponseEntity<ApiResponse<JwtResponse>> register(@RequestBody RegisterRequest r, HttpServletRequest http) {
+        throttle.checkRegistration(http.getRemoteAddr());
 
         if (r.getEmail() == null || !r.getEmail().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
             throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a valid email address");
-        if (r.getPassword() == null || r.getPassword().length() < 8)
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
+        if (r.getPassword() == null || r.getPassword().length() < 8 || r.getPassword().length() > 72
+                || !r.getPassword().matches(".*[A-Za-z].*") || !r.getPassword().matches(".*\\d.*"))
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Password must be 8 to 72 characters and include a letter and a number");
         if (r.getName() == null || r.getName().isBlank())
             throw new ApiException(HttpStatus.BAD_REQUEST, "Name is required");
         r.setEmail(r.getEmail().trim().toLowerCase());
@@ -92,16 +102,20 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<JwtResponse>> login(@RequestBody LoginRequest r) {
+    public ResponseEntity<ApiResponse<JwtResponse>> login(@RequestBody LoginRequest r, HttpServletRequest http) {
 
         String email = r.getEmail() == null ? "" : r.getEmail().trim().toLowerCase();
-        User user = repo.findByEmail(email)
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials"));
-
-        BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        if (!encoder.matches(r.getPassword(), user.getPassword())) {
+        String ip = http.getRemoteAddr();
+        throttle.checkLogin(email, ip);
+        String password = r.getPassword() == null ? "" : r.getPassword();
+        User user = repo.findByEmail(email).orElse(null);
+        // Always run bcrypt, so an unknown email answers as slowly as a wrong password (no account probing).
+        boolean ok = ENCODER.matches(password, user != null ? user.getPassword() : DUMMY_HASH) && user != null;
+        if (!ok) {
+            throttle.loginFailed(email, ip);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }
+        throttle.loginSucceeded(email);
 
         if (user.getBlocked() != null && user.getBlocked()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Account is blocked");
@@ -126,6 +140,10 @@ public class AuthController {
             String email = jwt.extractUsername(requestRefreshToken);
             User user = repo.findByEmail(email)
                     .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "User not found"));
+            // A blocked user must not keep their session alive by refreshing.
+            if (Boolean.TRUE.equals(user.getBlocked())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Account is blocked");
+            }
 
             String token = jwt.generateToken(user.getEmail(), user.getId(), user.getRole().name());
             String newRefreshToken = jwt.generateRefreshToken(user.getEmail());

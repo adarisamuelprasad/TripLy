@@ -76,16 +76,17 @@ public class RideController {
         return ResponseEntity.ok(ApiResponse.success(rideMapper.toDto(updated), "Ride updated successfully"));
     }
 
-    /** Ride listings are public; a driver's email and phone are shown only to signed-in users. */
+    /**
+     * Ride listings never carry a driver's email or phone: anyone can sign in (the demo passwords are public),
+     * so "signed in" is not a reason to see contact details. A passenger gets them through their own booking.
+     */
     private static List<RideDTO> forViewer(List<RideDTO> rides, Principal principal) {
-        if (principal == null) {
-            rides.forEach(r -> {
-                if (r.getDriver() != null) {
-                    r.getDriver().setEmail(null);
-                    r.getDriver().setPhone(null);
-                }
-            });
-        }
+        rides.forEach(r -> {
+            if (r.getDriver() != null) {
+                r.getDriver().setEmail(null);
+                r.getDriver().setPhone(null);
+            }
+        });
         return rides;
     }
 }

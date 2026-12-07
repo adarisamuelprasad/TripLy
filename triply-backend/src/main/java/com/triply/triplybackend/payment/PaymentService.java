@@ -223,7 +223,11 @@ public class PaymentService {
         PaymentReportResponse report = new PaymentReportResponse();
 
         if (user.getRole() == ERole.ROLE_ADMIN) {
-            List<Payment> all = paymentRepository.findAll();
+            // The public demo admin sees only sample payments, never real people's.
+            boolean demo = com.triply.triplybackend.demo.DemoAccounts.isDemoLogin(user);
+            List<Payment> all = paymentRepository.findAll().stream()
+                    .filter(p -> !demo || com.triply.triplybackend.demo.DemoAccounts.isDemoWorld(p.getBooking()))
+                    .toList();
             report.setTransactions(all);
             report.setTotalTransactions((long) all.size());
             report.setTotalRevenue(sumCollected(all));

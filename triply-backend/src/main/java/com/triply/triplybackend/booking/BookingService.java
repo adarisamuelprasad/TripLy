@@ -78,6 +78,14 @@ public class BookingService {
         if (ride.getDriver().getId().equals(passenger.getId())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "You can't book your own ride");
         }
+        // The demo logins are shared by everyone, so the demo world and real users never book each other:
+        // otherwise whoever holds the public demo password would see a real person's phone and chats.
+        boolean demoPassenger = com.triply.triplybackend.demo.DemoAccounts.isDemoWorld(passenger);
+        if (demoPassenger != com.triply.triplybackend.demo.DemoAccounts.isDemoWorld(ride.getDriver())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, demoPassenger
+                    ? "Demo accounts can only book sample rides. Create a free account to book this one."
+                    : "This is a sample ride for the live demo and can't be booked.");
+        }
         if (ride.getCancelled()) {
             throw new ApiException(HttpStatus.CONFLICT, "This ride has been cancelled");
         }
@@ -206,7 +214,9 @@ public class BookingService {
     public List<Booking> visibleTo(String email) {
         User user = findUser(email);
         if (user.getRole() == ERole.ROLE_ADMIN) {
-            return bookingRepository.findAll();
+            boolean demo = com.triply.triplybackend.demo.DemoAccounts.isDemoLogin(user);
+            return bookingRepository.findAll().stream()
+                    .filter(b -> !demo || com.triply.triplybackend.demo.DemoAccounts.isDemoWorld(b)).toList();
         }
         if (user.getRole() == ERole.ROLE_DRIVER) {
             return bookingRepository.findByRide_Driver_Id(user.getId());

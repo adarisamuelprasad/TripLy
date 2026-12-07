@@ -81,6 +81,7 @@ public class UserController {
         User user = getUserFromToken(httpReq);
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
+        com.triply.triplybackend.demo.DemoAccounts.forbidProfileChange(user);
 
         if (req.getName() != null && !req.getName().isEmpty())
             user.setName(req.getName());
@@ -106,6 +107,7 @@ public class UserController {
         User user = getUserFromToken(httpReq);
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
+        com.triply.triplybackend.demo.DemoAccounts.forbidProfileChange(user);
 
         com.triply.triplybackend.user.Vehicle v = new com.triply.triplybackend.user.Vehicle();
         v.setModel(req.getModel());
@@ -128,6 +130,7 @@ public class UserController {
         User user = getUserFromToken(httpReq);
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
+        com.triply.triplybackend.demo.DemoAccounts.forbidProfileChange(user);
 
         Optional<com.triply.triplybackend.user.Vehicle> vOpt = vehicleRepo.findById(id);
         if (vOpt.isEmpty()) {
@@ -149,6 +152,7 @@ public class UserController {
         User user = getUserFromToken(httpReq);
         if (user == null)
             return ResponseEntity.status(401).body("Unauthorized");
+        com.triply.triplybackend.demo.DemoAccounts.forbidProfileChange(user);
 
         Optional<com.triply.triplybackend.user.Vehicle> vOpt = vehicleRepo.findById(id);
         if (vOpt.isEmpty()) {

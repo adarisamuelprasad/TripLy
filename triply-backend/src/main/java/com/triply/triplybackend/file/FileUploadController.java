@@ -32,26 +32,31 @@ import java.util.concurrent.TimeUnit;
 public class FileUploadController {
 
     private static final long MAX_BYTES = 5L * 1024 * 1024;
-    private static final int MAX_UPLOADS_PER_HOUR = 30;
 
     private final StoredFileRepository fileRepository;
+    private final UploadProperties limits;
+    private final java.util.concurrent.atomic.AtomicLong bytesToday = new java.util.concurrent.atomic.AtomicLong();
+    private volatile java.time.LocalDate budgetDay = java.time.LocalDate.now();
     private final Path legacyUploadDir = Paths.get("uploads").toAbsolutePath().normalize();
     private final Map<String, Deque<Long>> uploadsByIp = new ConcurrentHashMap<>();
 
-    public FileUploadController(StoredFileRepository fileRepository) {
+    public FileUploadController(StoredFileRepository fileRepository, UploadProperties limits) {
         this.fileRepository = fileRepository;
+        this.limits = limits;
     }
 
     @PostMapping("/api/upload")
     public ResponseEntity<UploadResponse> uploadFile(@RequestParam("file") MultipartFile file, HttpServletRequest request)
             throws IOException {
-        rateLimit(clientIp(request));
+        // getRemoteAddr() is the real client: Tomcat resolves it from Render's proxy hops (forward-headers-strategy=native).
+        rateLimit(request.getRemoteAddr());
         if (file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Please select a file to upload");
         }
         if (file.getSize() > MAX_BYTES) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Images must be 5 MB or smaller");
         }
+        spendDailyBudget(file.getSize());
         byte[] data = file.getBytes();
         String contentType = sniffImageType(data);
         if (contentType == null) {
@@ -116,19 +121,24 @@ public class FileUploadController {
             while (!times.isEmpty() && times.peekFirst() < windowStart) {
                 times.pollFirst();
             }
-            if (times.size() >= MAX_UPLOADS_PER_HOUR) {
+            if (times.size() >= limits.maxPerHourPerIp()) {
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many uploads. Try again later.");
             }
             times.addLast(now);
         }
     }
 
-    private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+    /** A total cap per day, so no number of IPs can fill the free database with images. */
+    private synchronized void spendDailyBudget(long bytes) {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (!today.equals(budgetDay)) {
+            budgetDay = today;
+            bytesToday.set(0);
         }
-        return request.getRemoteAddr();
+        if (bytesToday.get() + bytes > limits.maxBytesPerDay().toBytes()) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Upload limit reached for today. Try again tomorrow.");
+        }
+        bytesToday.addAndGet(bytes);
     }
 
     public record UploadResponse(String fileName, String fileUrl, String fileType, long size) {

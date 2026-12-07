@@ -41,10 +41,16 @@ public class AdminController {
         this.mapper = mapper;
     }
 
-    /** The one place wallet balances are listed: User hides them everywhere else. */
+    /**
+     * The one place wallet balances are listed: User hides them everywhere else.
+     * The public demo admin sees only demo-world users, never people who registered for real.
+     */
     @GetMapping("/users")
-    public List<java.util.Map<String, Object>> allUsers() {
-        return users.findAll().stream().map(u -> {
+    public List<java.util.Map<String, Object>> allUsers(Principal principal) {
+        boolean demoAdmin = isDemoAdmin(principal);
+        return users.findAll().stream()
+                .filter(u -> !demoAdmin || DemoAccounts.isDemoWorld(u))
+                .map(u -> {
             java.util.Map<String, Object> row = mapper.convertValue(u,
                     new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
             row.put("walletBalance", u.getWalletBalance());
@@ -102,18 +108,37 @@ public class AdminController {
     }
 
     @GetMapping("/rides")
-    public List<Ride> allRides() {
-        return rides.findAll();
+    public List<Ride> allRides(Principal principal) {
+        boolean demoAdmin = isDemoAdmin(principal);
+        return rides.findAll().stream()
+                .filter(r -> !demoAdmin || DemoAccounts.isDemoWorld(r.getDriver()))
+                .toList();
     }
 
     @GetMapping("/bookings")
-    public List<Booking> allBookings() {
-        return bookings.findAll();
+    public List<Booking> allBookings(Principal principal) {
+        boolean demoAdmin = isDemoAdmin(principal);
+        return bookings.findAll().stream()
+                .filter(b -> !demoAdmin || demoWorldBooking(b))
+                .toList();
     }
 
     @GetMapping("/payments")
-    public List<Payment> allPayments() {
-        return payments.findAll();
+    public List<Payment> allPayments(Principal principal) {
+        boolean demoAdmin = isDemoAdmin(principal);
+        return payments.findAll().stream()
+                .filter(p -> !demoAdmin || (p.getBooking() != null && demoWorldBooking(p.getBooking())))
+                .toList();
+    }
+
+    /** A booking is demo data only when both the passenger and the ride's driver are. */
+    private static boolean demoWorldBooking(Booking b) {
+        return DemoAccounts.isDemoWorld(b.getPassenger())
+                && b.getRide() != null && DemoAccounts.isDemoWorld(b.getRide().getDriver());
+    }
+
+    private boolean isDemoAdmin(Principal principal) {
+        return users.findByEmail(principal.getName()).map(DemoAccounts::isDemoLogin).orElse(true);
     }
 
     private User modifiable(Long id, Principal principal) {

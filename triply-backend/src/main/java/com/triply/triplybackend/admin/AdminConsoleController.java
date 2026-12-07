@@ -25,13 +25,13 @@ public class AdminConsoleController {
     }
 
     @GetMapping("/overview")
-    public Map<String, Object> overview() {
-        return console.overview();
+    public Map<String, Object> overview(Principal principal) {
+        return console.overview(principal.getName());
     }
 
     @GetMapping("/users/{id}/details")
-    public Map<String, Object> userDetails(@PathVariable Long id) {
-        return console.userDetails(id);
+    public Map<String, Object> userDetails(@PathVariable Long id, Principal principal) {
+        return console.userDetails(principal.getName(), id);
     }
 
     public record RideEdit(Double farePerSeat, Integer availableSeats, LocalDateTime departureTime) {}
@@ -55,8 +55,8 @@ public class AdminConsoleController {
     }
 
     @GetMapping("/trips/live")
-    public List<Map<String, Object>> liveTrips() {
-        return console.liveTrips();
+    public List<Map<String, Object>> liveTrips(Principal principal) {
+        return console.liveTrips(principal.getName());
     }
 
     @PostMapping("/trips/{rideId}/complete")
@@ -65,8 +65,8 @@ public class AdminConsoleController {
     }
 
     @GetMapping("/reviews")
-    public List<Map<String, Object>> reviews() {
-        return console.reviewList();
+    public List<Map<String, Object>> reviews(Principal principal) {
+        return console.reviewList(principal.getName());
     }
 
     @DeleteMapping("/reviews/{id}")
@@ -83,8 +83,8 @@ public class AdminConsoleController {
     }
 
     @GetMapping("/announcements")
-    public List<Map<String, Object>> announcements() {
-        return console.announcementHistory();
+    public List<Map<String, Object>> announcements(Principal principal) {
+        return console.announcementHistory(principal.getName());
     }
 
     @PostMapping("/demo/refresh")

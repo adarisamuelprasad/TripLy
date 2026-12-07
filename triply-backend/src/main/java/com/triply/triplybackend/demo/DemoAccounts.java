@@ -33,9 +33,22 @@ public final class DemoAccounts {
         }
     }
 
+    /** The shared demo logins keep their name, phone and car, so nobody can deface what recruiters see. */
+    public static void forbidProfileChange(User user) {
+        if (isDemoLogin(user)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Demo accounts can't change their profile or vehicles");
+        }
+    }
+
     /** Part of the demo world: one of the three logins, or a seeded sample user. */
     public static boolean isDemoWorld(User user) {
         return user != null && (isDemoLogin(user) || user.isDemoAccount());
+    }
+
+    /** A booking is demo data only when both the passenger and the ride's driver are. */
+    public static boolean isDemoWorld(com.triply.triplybackend.booking.Booking b) {
+        return b != null && isDemoWorld(b.getPassenger())
+                && b.getRide() != null && isDemoWorld(b.getRide().getDriver());
     }
 
     /**

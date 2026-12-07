@@ -61,6 +61,8 @@ TripLy's own settings sit under `triply.*` and are read through typed, validated
 | `triply.cors` | `core/config/CorsProperties` | `ALLOWED_ORIGINS` |
 | `triply.http` | `core/config/HttpClientProperties` | `HTTP_CONNECT_TIMEOUT`, `HTTP_READ_TIMEOUT` |
 | `triply.demo` | `demo/DemoProperties` | `DEMO_SEED` |
+| `triply.auth` | `auth/AuthLimitsProperties` | `AUTH_MAX_FAILED_LOGINS`, `AUTH_LOCKOUT`, `AUTH_MAX_REGISTRATIONS_PER_HOUR` |
+| `triply.upload` | `file/UploadProperties` | `UPLOAD_MAX_PER_HOUR_PER_IP`, `UPLOAD_MAX_BYTES_PER_DAY` |
 | `triply.stripe` | `integration/StripeProperties` | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` |
 | `triply.routing` | `integration/RoutingProperties` | `OPENROUTE_API_KEY` |
 

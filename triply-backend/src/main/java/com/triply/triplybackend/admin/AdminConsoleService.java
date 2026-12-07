@@ -90,13 +90,20 @@ public class AdminConsoleService {
     // ============================================================ overview
 
     @Transactional(readOnly = true)
-    public Map<String, Object> overview() {
+    public Map<String, Object> overview(String adminEmail) {
         LocalDateTime now = LocalDateTime.now();
-        List<User> allUsers = users.findAll();
-        List<Ride> allRides = rides.findAll();
-        List<Booking> allBookings = bookings.findAll();
-        List<Payment> allPayments = payments.findAll();
+        // The public demo admin's console shows only the demo world: no real names, routes or revenue.
+        boolean demo = DemoAccounts.isDemoLogin(findUser(adminEmail));
+        List<User> allUsers = users.findAll().stream().filter(x -> !demo || DemoAccounts.isDemoWorld(x)).toList();
+        List<Ride> allRides = rides.findAll().stream()
+                .filter(r -> !demo || DemoAccounts.isDemoWorld(r.getDriver())).toList();
+        List<Booking> allBookings = bookings.findAll().stream()
+                .filter(b -> !demo || DemoAccounts.isDemoWorld(b)).toList();
+        List<Payment> allPayments = payments.findAll().stream()
+                .filter(p -> !demo || DemoAccounts.isDemoWorld(p.getBooking())).toList();
+        Set<Long> rideIds = allRides.stream().map(Ride::getId).collect(Collectors.toSet());
         Map<Long, RideTracking> trackingByRide = trackings.findAll().stream()
+                .filter(t -> rideIds.contains(t.getRideId()))
                 .collect(Collectors.toMap(RideTracking::getRideId, t -> t, (a, b) -> a));
 
         Map<String, Object> u = new LinkedHashMap<>();
@@ -143,7 +150,7 @@ public class AdminConsoleService {
         result.put("bookings", bk);
         result.put("payments", pay);
         result.put("attention", attention(now, allUsers, allBookings, trackingByRide));
-        result.put("recent", recent(allUsers, allRides, allBookings, allPayments));
+        result.put("recent", recent(allUsers, allRides, allBookings, allPayments, demo));
         return result;
     }
 
@@ -181,7 +188,7 @@ public class AdminConsoleService {
     }
 
     private List<Map<String, Object>> recent(List<User> allUsers, List<Ride> allRides, List<Booking> allBookings,
-            List<Payment> allPayments) {
+            List<Payment> allPayments, boolean demo) {
         List<Map<String, Object>> events = new ArrayList<>();
         allUsers.stream().filter(x -> x.getCreatedAt() != null && x.getRole() != ERole.ROLE_ADMIN)
                 .forEach(x -> events.add(event("SIGNUP", name(x) + " joined as a "
@@ -207,6 +214,7 @@ public class AdminConsoleService {
                             + " for " + route(b.getRide()), p.getCreatedAt(), b.getPassenger(), b.getRide(), b));
                 });
         reviews.findAll().stream().filter(r -> r.getCreatedAt() != null)
+                .filter(r -> !demo || demoWorldReview(r))
                 .forEach(r -> events.add(event("REVIEW", name(r.getReviewer()) + " rated " + name(r.getReviewee()) + " "
                         + r.getRating() + "/5", r.getCreatedAt(), r.getReviewer(), r.getRide(), null)));
         events.sort(Comparator.comparing((Map<String, Object> e) -> (LocalDateTime) e.get("at")).reversed());
@@ -216,8 +224,11 @@ public class AdminConsoleService {
     // ======================================================== user details
 
     @Transactional(readOnly = true)
-    public Map<String, Object> userDetails(Long id) {
+    public Map<String, Object> userDetails(String adminEmail, Long id) {
         User user = users.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        if (DemoAccounts.isDemoLogin(findUser(adminEmail)) && !DemoAccounts.isDemoWorld(user)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "The demo admin can only view sample accounts");
+        }
         Map<String, Object> userJson = mapper.convertValue(user, new TypeReference<Map<String, Object>>() {});
         userJson.put("walletBalance", user.getWalletBalance());
 
@@ -346,11 +357,14 @@ public class AdminConsoleService {
     // =============================================================== trips
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> liveTrips() {
+    public List<Map<String, Object>> liveTrips(String adminEmail) {
+        boolean demo = DemoAccounts.isDemoLogin(findUser(adminEmail));
         List<Map<String, Object>> out = new ArrayList<>();
         for (RideTracking t : trackingService.liveTrips()) {
             Ride r = rides.findById(t.getRideId()).orElse(null);
             if (r == null) continue;
+            // Real drivers' phones, live position and share links never reach the public demo admin.
+            if (demo && !DemoAccounts.isDemoWorld(r.getDriver())) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("rideId", r.getId());
             m.put("source", r.getSource());
@@ -384,8 +398,10 @@ public class AdminConsoleService {
     // ============================================================= reviews
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> reviewList() {
+    public List<Map<String, Object>> reviewList(String adminEmail) {
+        boolean demo = DemoAccounts.isDemoLogin(findUser(adminEmail));
         return reviews.findAll().stream()
+                .filter(r -> !demo || demoWorldReview(r))
                 .sorted(Comparator.comparing(Review::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(Review::getId, Comparator.reverseOrder()))
                 .map(r -> {
@@ -473,8 +489,17 @@ public class AdminConsoleService {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> announcementHistory() {
-        return announcements.findAllByOrderByCreatedAtDescIdDesc().stream().map(this::announcementJson).toList();
+    public List<Map<String, Object>> announcementHistory(String adminEmail) {
+        User admin = findUser(adminEmail);
+        boolean demo = DemoAccounts.isDemoLogin(admin);
+        String me = admin.getName() != null ? admin.getName() : admin.getEmail();
+        return announcements.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .filter(a -> !demo || me.equals(a.getSentBy()))
+                .map(this::announcementJson).toList();
+    }
+
+    private static boolean demoWorldReview(Review r) {
+        return DemoAccounts.isDemoWorld(r.getReviewer()) && DemoAccounts.isDemoWorld(r.getReviewee());
     }
 
     private Map<String, Object> announcementJson(Announcement a) {
