@@ -163,8 +163,18 @@ check("cancel works (PUT /{id}/cancel)", s == 200, s)
 seats_after = next(r for r in (js(call("GET", "/api/rides")[1]) or {})["data"] if r["id"] == target["id"])["availableSeats"]
 check("cancel releases the seat", seats_after == seats_before, (seats_before, seats_after))
 
+demo_ride = next((r for r in rides if r["driver"]["name"] == "Rahul Verma" and r["availableSeats"] >= 1), None)
+if demo_ride:
+    s, _, _ = call("POST", "/api/bookings/book", token=other_token, body={"rideId": demo_ride["id"], "seatsBooked": 1})
+    check("a real user can't book the shared demo driver's ride", s == 403, s)
+signed_in = (js(call("GET", "/api/rides", token=pt)[1]) or {}).get("data") or []
+check("ride listings hide driver email and phone, even when signed in",
+      signed_in and all(not r["driver"].get("phone") and not r["driver"].get("email") for r in signed_in),
+      signed_in[0]["driver"] if signed_in else None)
+
 # ------------------------------------------------ race for the last seat
-one = next((r for r in (js(call("GET", "/api/rides")[1]) or {})["data"] if r["availableSeats"] == 1), None)
+one = next((r for r in (js(call("GET", "/api/rides")[1]) or {})["data"]
+            if r["availableSeats"] == 1 and r["driver"]["name"] != "Rahul Verma"), None)
 if one:
     tokens = [register()[1] for _ in range(5)]
     codes = []
@@ -215,7 +225,10 @@ if past:
 s, c, _ = call("GET", "/api/admin/users", token=at)
 users = js(c) or []
 sample = next(u for u in users if u["email"] == "kiran.sample@triply.app")
-real = next(u for u in users if u["email"] == other_email)
+check("demo admin's user list hides real users", all(u["email"] != other_email for u in users))
+real = {"id": (js(call("POST", "/api/auth/login", body={"email": other_email, "password": "Passw0rd!x"})[1]) or {})["data"]["id"]}
+s, _, _ = call("GET", f"/api/admin/users/{real['id']}/details", token=at)
+check("demo admin can't open a real user's details", s == 403, s)
 demo_p = next(u for u in users if u["email"] == "demo.passenger@triply.app")
 s, _, _ = call("POST", f"/api/admin/users/{real['id']}/block?blocked=true", token=at)
 check("demo admin cannot block a real user", s == 403, s)
@@ -556,8 +569,11 @@ check("recent activity is newest first, at most 15",
       0 < len(recent) <= 15 and [e["at"] for e in recent] == sorted((e["at"] for e in recent), reverse=True)
       and all(e["kind"] in ("SIGNUP", "BOOKING", "PAYMENT", "RIDE", "REVIEW") and e["text"] for e in recent), recent[:3])
 attention = ov.get("attention") or []
-check("needs-attention list is well formed (e2e drivers are unverified)",
-      len(attention) <= 8 and any(a["kind"] == "UNVERIFIED_DRIVER" for a in attention)
+# The e2e users are real (non-demo) accounts, so the demo admin's console must not mention them at all.
+check("demo admin's overview never mentions real users",
+      not any("E2E User" in e["text"] for e in recent + attention), [e["text"] for e in recent + attention][:5])
+check("needs-attention list is well formed",
+      len(attention) <= 8
       and all(a["kind"] in ("UNVERIFIED_DRIVER", "BLOCKED_USER", "PENDING_SOON", "STALE_TRIP") and a["text"] for a in attention),
       attention)
 
@@ -730,7 +746,8 @@ ann = js(c) or {}
 check("admin sends an announcement", s == 200 and {"id", "title", "message", "audience", "recipients", "createdAt", "sentBy"} <= set(ann),
       (s, c[:200]))
 check("the demo admin's announcement reaches only sample accounts",
-      ann.get("recipients") == len(demo_reach) and len(demo_reach) < len(reachable), (ann.get("recipients"), len(demo_reach), len(reachable)))
+      ann.get("recipients") == len(demo_reach) and all(u.get("demoAccount") for u in everyone),
+      (ann.get("recipients"), len(demo_reach), [u["email"] for u in everyone if not u.get("demoAccount")][:3]))
 s, c, _ = call("POST", "/api/admin/announcements", token=at,
                body={"title": "Drivers", "message": "Please update your car photos.", "audience": "DRIVERS"})
 check("an announcement to drivers reaches only drivers",
